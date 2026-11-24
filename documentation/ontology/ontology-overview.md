@@ -1,20 +1,12 @@
 # ONTOLOGY_DEMO — Business Ontology Overview
 
 ## Snowflake Business Ontology references:
-1. Getting Started with Business Ontology: https://docs.google.com/document/d/100VPtIP-gbiOv2YyltEARtU7DBA8eEZFAYOSAhDE618/
 
+[Business Ontology](https://docs.snowflake.com/en/LIMITEDACCESS/snowflake-horizon/business-ontology)
 
 Scope: `ONTOLOGY_DEMO.GAME_CATALOG` (master game data: 31 tables incl. 2 dynamic tables, 6 views) and `ONTOLOGY_DEMO.GAME_SALES` (commercial data: 16 tables incl. 2 dynamic tables, 3 views). 90 games in the catalog, 90 titles in Sales.
 
-This is an analysis only. Nothing has been written to the Business Ontology yet.
-
-> **Note (2026-10-13):** both schemas are **deliberately complex** for the ontology demo (Challenges 1-6). This document describes the **current (complex) physical objects**. The classes and relationships are the **target ontology**, which resolves the complexity.
->
-> Main differences from the original clean shape:
-> - `DEVELOPERS`, `PUBLISHERS`, `FRANCHISES` and `GAME_SEQUELS` were dropped. Their data now lives in `GAMES`, `GAME_FRANCHISES` and `STUDIO_ACQUISITIONS`.
-> - Sales `GAMES` became `TITLES`, with its own `TITLE_ID` (5001-5090) and a nullable `CATALOG_GAME_ID`. `TITLE_CODE_XREF` was added.
-> - `REVENUE_CATEGORIES` became `REVENUE_TYPES`, and its `CATEGORY_NAME` became `MONETIZATION_TYPE`.
-> - Customer keys were renamed per table: `CUSTOMER_ID`, `PLAYER_ID`, `SUBSCRIBER_ID`, `BUYER_ID`.
+> **Note (2026-10-13):** both schemas are **deliberately complex** for the ontology demo (Challenges 1-7). This document describes the **current (complex) physical objects**. The classes and relationships are the **target ontology**, which resolves the complexity.
 >
 > See [README_ontology_games_challenges.md](README_ontology_games_challenges.md) for every challenge in the data.
 
@@ -54,7 +46,7 @@ No shared key links Game to Title. Identity resolves through a hierarchy:
 |---|---|---|---|
 | **Game** | GAMES | Core entity | POV (1P/3P), release date, narrative structure, lifecycle `STATUS` (RELEASED / REMASTERED / DELISTED) |
 | **Developer** | GAMES (`DEVELOPER_ID`, `DEVELOPER_NAME`, `DEVELOPER_IS_INDIE`); STUDIO_ACQUISITIONS.`STUDIO_NAME` | Organization | No table of its own. Stored inside each game row (overloaded) |
-| **Publisher** | GAMES (`PUBLISHER_ID`, `PUBLISHER_NAME`, `PUBLISHER_HQ`); GAME_FRANCHISES.`PUBLISHER_ID` | Organization | No table of its own. Founded year is no longer stored |
+| **Publisher** | GAMES (`PUBLISHER_ID`, `PUBLISHER_NAME`, `PUBLISHER_HQ`); GAME_FRANCHISES.`PUBLISHER_ID` | Organization | No table of its own. |
 | **Franchise** | GAME_FRANCHISES (`FRANCHISE_ID`, `FRANCHISE_NAME`, `FIRST_RELEASE_YEAR`, `SEQUENCE_ORDER`); GAMES.`FRANCHISE_NAME` | Collection | No table of its own; the name is stored twice. Owned by a Publisher |
 | **Platform** | PLATFORMS | Reference | Sales has its own copy with store-style names and `PLATFORM_CODE` |
 | **Engine** | ENGINES | Technology | ray-tracing support. Game uses Engine (version, custom fork) |
