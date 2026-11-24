@@ -29,7 +29,7 @@ export interface Step {
 export interface OntologyNode {
   name: string;
   domain: string;
-  kind: "ENTITY" | "METRIC" | "TERM";
+  kind: "ENTITY" | "METRIC" | "TERM" | "POLICY" | "DIMENSION";
   definition: string;
   formula: string;
   synonyms: string[];

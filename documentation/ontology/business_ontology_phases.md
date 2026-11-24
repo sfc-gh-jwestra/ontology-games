@@ -10,27 +10,27 @@ A phased, copy-paste guide for building a Snowflake **Business Ontology** on the
 - [README_ontology_games_challenges.md](README_ontology_games_challenges.md): where every concept physically lives in the complex data.
 - [ontology-overview.md](ontology-overview.md): the original class, relationship and genre analysis.
 
-**Status (2026-10-13): BUILT.**
+**Status (2026-11-23): BUILT, updated for the Business Ontology product update (D18).**
 
-Phases 1-7 are live in Business Ontology, read back from the glossary:
+Phases 1-7 are live in Business Ontology, read back from the ontology:
 
 | Item | Live count |
 |---|---|
 | Domains | 3 |
-| Terms | 70 ACTIVE (22 ENTITY, 15 METRIC, 33 TERM), 0 drafts |
-| Relationships | 93 |
-| Representations | 75 |
+| Terms | 72 ACTIVE (22 ENTITY, 16 METRIC, 31 TERM, 3 POLICY), 0 drafts |
+| Relationships | 98 |
+| Representations | 96 |
 
 Phase 8 objects are created:
 - `ONTOLOGY_DEMO.GAME_CATALOG.SV_GAMING_CROSS_DOMAIN` (naive semantic view; imports `SV_GAME_CATALOG`, `SV_GENRE_TAXONOMY` and `GAME_SALES.SV_GAME_COMMERCE`, which together cover all 57 tables and views)
 - `GAMING_BASELINE_AGENT` (semantic view only)
-- `GAMING_BON_AGENT` (BON search + semantic view; the 3 required settings were verified with `DESCRIBE AGENT`)
+- `GAMING_BON_AGENT` (BON search + semantic view; the required settings were verified with `DESCRIBE AGENT`)
 
-**Pending:** the Business Ontology search index. `cortex search object ... --types=business-ontology` returned no results right after the build. Run the evaluation only after the Phase 6 search checks return the canonical nodes.
+The search index is live: `cortex search object ... --types=business-ontology` returns the canonical nodes. Edits, approvals and grants can take up to 6 hours to reach search.
 
 **How to rebuild:**
 - Everything installs with `bash install.sh` from the repo root (see the README).
-- Glossary content lives in `scripts/build_ontology.py`. `scripts/generate_install_sql.py` turns it into `install/04a-build-ontology.sql` (first install: domains, terms, relationships, representations) and `install/04b-refresh-ontology.sql` (in-place description and formula refresh). Install step 04 picks one based on whether the domains exist.
+- Glossary content lives in `scripts/build_ontology.py`. `scripts/generate_install_sql.py` turns it into `install/04a-build-ontology.sql` (first install: domains, terms, relationships, representations) and `install/04b-refresh-ontology.sql` (re-install: an approved edit card per term sets its kind, description and formula). Install step 04 picks one based on whether the domains exist.
 - The semantic views are `semantic_views/*.yaml` (line 1 of each names its target schema); the agents are `agents/GAMING_BASELINE_AGENT.yaml` and `agents/GAMING_BON_AGENT.yaml`, deployed to `ONTOLOGY_DEMO.AGENTS`. Deploy them with `bash install.sh --only 03`.
 
 ---
@@ -72,6 +72,7 @@ These decisions shape every phase. Keep them when you extend the ontology or rer
 | D15 | **Representations (Phase 7) are required**, not optional. | They are how D1-D3 work physically: each canonical class is linked to every system's object. |
 | D16 | ~~Documentation only.~~ **Superseded 2026-10-13: built.** Phases 1-7 live in Business Ontology; Phase 8 semantic view and agents created. | The user asked to implement the phases. |
 | D17 | **No answers in ontology text.** Descriptions give grain, gross vs net, filters, additivity and pitfalls, never an expected value, trap value, member count or eval example. Expected values live only in `ontology_eval_set.md`. `build_ontology.py` fails the build on a leak. Applied 2026-10-14 with `SYSTEM$UPDATE_GLOSSARY_TERM` (now `install/04b-refresh-ontology.sql`); every metric also got a column representation, so there are 92 representations in total. | An agent that can read the answer proves nothing about whether the ontology helps it reason. |
+| D18 | **Product update (2026-11-23).** Build scripts use the `SYSTEM$*_ONTOLOGY_*` functions instead of `*_GLOSSARY_*`. Re-install refresh uses approved edit cards (`DRAFT_ONTOLOGY_TERM_UPDATE` + `APPROVE_ONTOLOGY_TERM`), not live updates. Game Identity Match Rule, Genre Roll-up Rule and Genre Rule are POLICY nodes (re-typed in place; IDs, edges and representations kept). The BON agent adds the SQL tool settings from the ontology agent guide and keeps its Cortex Analyst tool on the same view as the baseline. | The product now has a POLICY kind for rules that apply to several nodes, and the documented ontology agent reads relationships and bound objects through the SQL tool. |
 
 ---
 
@@ -81,7 +82,7 @@ These decisions shape every phase. Keep them when you extend the ontology or rer
 $business-ontology Create three domains: Game Catalog, Game Commerce, Genre Taxonomy
 ```
 
-The skill calls `SYSTEM$CREATE_GLOSSARY_DOMAIN()` for each domain. Domains are created immediately, with no draft step.
+The skill calls `SYSTEM$CREATE_ONTOLOGY_DOMAIN()` for each domain. Domains are created immediately, with no draft step.
 
 | Domain | Governs |
 |---|---|
@@ -185,7 +186,7 @@ Game Commerce domain:
     CATEGORY_GROUP = DIGITAL / HARDWARE / SUBSCRIPTION).
 ```
 
-For each entity the skill calls `SYSTEM$DRAFT_GLOSSARY_TERM` with `itemKind: "ENTITY"` and approves it when you confirm.
+For each entity the skill calls `SYSTEM$DRAFT_ONTOLOGY_TERM` with `itemKind: "ENTITY"` and approves it when you confirm.
 
 ---
 
@@ -510,7 +511,7 @@ Not modelled as edges, because the vocabulary has no disjoint or instance-of typ
 - Genre disjointness: kept in the Genre Rule and genre-term descriptions.
 - Game-to-game sequel links: kept in Franchise Relationship Type and `GAME_FRANCHISES.RELATED_GAME_ID`.
 
-Total: 93 edges (identity 8, catalog 11, commerce 17, genre 41, metric lineage 16). Use `SYSTEM$GET_GLOSSARY_GRAPH()` in Phase 6 as the authoritative count.
+Total: 93 edges (identity 8, catalog 11, commerce 17, genre 41, metric lineage 16). Use `SYSTEM$GET_ONTOLOGY_GRAPH()` in Phase 6 as the authoritative count.
 
 ### Canonical classes across systems
 
@@ -588,9 +589,8 @@ $business-ontology Show me all the terms in the Game Catalog domain
 ```
 
 ```sql
-SELECT SYSTEM$GET_GLOSSARY_SUMMARY();   -- expect 3 domains, 70 terms (22 ENTITY, 15 METRIC, 33 TERM)
-SELECT SYSTEM$GET_GLOSSARY_GRAPH();     -- expect 93 relationships; drafts are invisible here
-SELECT SYSTEM$APPROVE_ALL_GLOSSARY_RELATIONSHIPS();   -- only if drafts remain
+SELECT SYSTEM$GET_ONTOLOGY_SUMMARY();   -- expect 3 domains, 72 terms (22 ENTITY, 16 METRIC, 31 TERM, 3 POLICY)
+SELECT SYSTEM$GET_ONTOLOGY_GRAPH();     -- expect 98 relationships; drafts are invisible here
 ```
 
 **Search checks.** Each must return the canonical node, which proves local vocabulary resolves:
@@ -666,8 +666,11 @@ $business-ontology Associate entities with their source tables and columns
    - Joins: `TITLES.CATALOG_GAME_ID = GAMES.GAME_ID`; `DIGITAL_PRODUCT_TRANSACTIONS.TITLE_ID = TITLES.TITLE_ID`; `DIGITAL_PRODUCTS.TITLE_ID = TITLES.TITLE_ID`; `PLAYER_ID / SUBSCRIBER_ID / BUYER_ID = CUSTOMER_ID`; `PLATFORM_ID`; `CATEGORY_ID`.
 2. **Create two agents** on that semantic view:
    - **Baseline agent:** the text-to-SQL tool only.
-   - **BON agent:** text-to-SQL plus `snowscope_search` over the `businessOntology` corpus, following the guide's spec. It needs these three settings, none of which are validated at create time:
+   - **BON agent:** text-to-SQL plus `snowscope_search` over the `businessOntology` corpus, following the guide's spec. It needs these settings, none of which are validated at create time:
      - `experimental.EnableSnowscopeBusinessOntologySearch: true`
+     - `experimental.EnableStandaloneExecuteSqlTool: true` (adds `system_execute_sql`, which reads a node's relationships and bound objects)
+     - `experimental.FallbackWarehouse: COMPUTE_WH`
+     - `experimental.AgenticAnalystAllowArbitrarySQL: true` (needed while the Cortex Analyst tool is kept, so the ontology reads aren't rejected)
      - `tools[].tool_spec.type: snowscope_search`
      - `tool_resources.business_ontology.corpus: businessOntology`
    - Use the "search BON first, then query" orchestration instructions, a 24,000-token budget and a 90-second timeout.

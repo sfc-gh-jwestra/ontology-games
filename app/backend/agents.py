@@ -128,7 +128,7 @@ def parse_response(r: dict) -> dict:
             "ontology_retrieved": list(retrieved.values())}
 
 
-NODE_HEAD = re.compile(r"^\s*\d+\.\s+(.+?)\.(.+?) \((ENTITY|METRIC|TERM)\)\s*$")
+NODE_HEAD = re.compile(r"^\s*\d+\.\s+(.+?)\.(.+?) \((ENTITY|METRIC|TERM|POLICY|DIMENSION)\)\s*$")
 NODE_FIELD = re.compile(r"^\s+(Name|Domain|Definition|Formula|Synonyms):\s?(.*)$")
 DEF_CHARS = 500
 

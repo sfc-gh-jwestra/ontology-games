@@ -209,7 +209,7 @@ TERMS = [
     ("Catalog Game ID", D_CAT, "TERM", ["GAME_ID"],
      "Catalog key of a Game: GAME_CATALOG.GAMES.GAME_ID. Also stored as GAME_SALES.TITLES.CATALOG_GAME_ID "
      "(NULL for some titles) and GAME_SALES.TITLE_CODE_XREF.CATALOG_GAME_ID."),
-    ("Game Identity Match Rule", D_CAT, "TERM", ["Title to Game Match"],
+    ("Game Identity Match Rule", D_CAT, "POLICY", ["Title to Game Match"],
      "Policy for resolving a Sales title to a catalog Game, in order: (1) strong: TITLES.CATALOG_GAME_ID; "
      "(2) medium: TITLE_CODE_XREF.CATALOG_GAME_ID for the title; (3) weak: same name ignoring case and accents AND same "
      "release year, exactly: COLLATE(TITLES.TITLE_NAME, 'en-ci-ai') = COLLATE(GAMES.GAME_NAME, 'en-ci-ai') AND "
@@ -270,7 +270,7 @@ TERMS = [
      "or TIMED with EXCLUSIVE_END >= today."),
     ("POV Code", D_GEN, "TERM", ["Point of View", "Perspective"],
      "GAMES.POV: 1P = first person, 3P = third person."),
-    ("Genre Roll-up Rule", D_GEN, "TERM", ["Genre Hierarchy Rule", "Parent Genre Rule"],
+    ("Genre Roll-up Rule", D_GEN, "POLICY", ["Genre Hierarchy Rule", "Parent Genre Rule"],
      "How to count or sum a genre including its subgenres. GAME_CATALOG.VW_GAME_GENRE_ROLLUP (logical table "
      "GENRE_ROLLUP) has one row per game per genre it belongs to: each FULL-matched genre plus all its ancestors in "
      "the PARENT_GENRE tree; ROLLUP_DEPTH 1 = top-level genre. (1) For a parent or top-level genre use "
@@ -281,7 +281,7 @@ TERMS = [
      "(4) 'Which genre' ranks top-level genres (ROLLUP_DEPTH = 1, plus RPG per rule 2) unless subgenres are asked for."),
     ("Genre Match Status", D_GEN, "TERM", [],
      "GAME_GENRE_CLASSIFICATION.MATCH_STATUS: FULL = member; PARTIAL, NONE, UNEVALUABLE = not a member."),
-    ("Genre Rule", D_GEN, "TERM", ["Genre Definition"],
+    ("Genre Rule", D_GEN, "POLICY", ["Genre Definition"],
      "GENRE_RULES is the executable source (used by SP_CLASSIFY_GAMES). RULE_DEFINITION syntax: hasX VALUE v (exact "
      "value), hasX SOME Category (any value in a GENRE_CATEGORY_MAP category), MIN/MAX (player count), NOT(...), "
      "INTERSECTION(...) = AND. PARENT_GENRE is single-parent BY DESIGN: ActionRPG and Soulslike sit under Action, so the strict tree alone finds no RPG members; the ontology links them to RPG. Disjoint pairs: FPS-TPS, MMO-LocalMultiplayer, "
@@ -514,40 +514,42 @@ def validate():
 def build_sql():
     """Full build for an account with no ontology domains yet."""
     validate()
-    lines = ["-- 1. Domains", *[f"SELECT SYSTEM$CREATE_GLOSSARY_DOMAIN({lit(n)}, {lit(d)});" for n, d in DOMAINS],
+    lines = ["-- 1. Domains", *[f"SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN({lit(n)}, {lit(d)});" for n, d in DOMAINS],
              "", "-- 2. Draft every term, then approve it"]
     for t in TERMS:
         name, domain, kind, synonyms, desc = t[:5]
-        payload = {"name": name, "domainName": domain, "itemKind": kind, "description": desc}
+        payload = {"name": name, "domainName": domain, "itemKind": kind, "description": desc, "sourceType": "MANUAL"}
         if synonyms:
             payload["synonyms"] = synonyms
         if kind == "METRIC":
             payload["formula"] = t[5]
-        lines.append(f"SELECT SYSTEM$DRAFT_GLOSSARY_TERM({lit(json.dumps(payload, ensure_ascii=False))});")
-    lines += [f"SELECT SYSTEM$APPROVE_GLOSSARY_TERM({lit(t[0])});" for t in TERMS]
+        lines.append(f"SELECT SYSTEM$DRAFT_ONTOLOGY_TERM({lit(json.dumps(payload, ensure_ascii=False))});")
+    lines += [f"SELECT SYSTEM$APPROVE_ONTOLOGY_TERM({lit(t[0])});" for t in TERMS]
     lines += ["", "-- 3. Relationships (direct ACTIVE)"]
-    lines += [f"SELECT SYSTEM$CREATE_GLOSSARY_RELATIONSHIP({lit(s)}, {lit(t)}, {lit(typ)});" for s, t, typ in REL]
+    lines += [f"SELECT SYSTEM$CREATE_ONTOLOGY_RELATIONSHIP({lit(s)}, {lit(t)}, {lit(typ)});" for s, t, typ in REL]
     lines += ["", "-- 4. Representations (terms and metrics -> tables, views and columns)"]
-    lines += [f"SELECT SYSTEM$CREATE_GLOSSARY_ASSOCIATION({lit(term)}, {lit(json.dumps(ref))}, 'DESCRIBES');"
+    lines += [f"SELECT SYSTEM$CREATE_ONTOLOGY_ASSOCIATION({lit(term)}, {lit(json.dumps(ref))}, 'DESCRIBES');"
               for term, ref in REP + METRIC_REP]
     return "\n".join(lines) + "\n"
 
 
 def refresh_sql():
-    """Re-install: rewrite descriptions and formulas in place (term IDs, edges and representations are kept)."""
+    """Re-install: open an edit card per term (kind, description, formula) and approve it.
+    Term IDs, edges and representations are kept."""
     validate()
     lines = []
     for t in TERMS:
-        patch = {"description": t[4]}
+        patch = {"itemKind": t[2], "description": t[4], "editSourceType": "MANUAL"}
         if t[2] == "METRIC":
             patch["formula"] = t[5]
-        lines.append(f"SELECT SYSTEM$UPDATE_GLOSSARY_TERM({lit(t[0])}, {lit(json.dumps(patch, ensure_ascii=False))});")
+        lines.append(f"SELECT SYSTEM$DRAFT_ONTOLOGY_TERM_UPDATE({lit(t[0])}, {lit(json.dumps(patch, ensure_ascii=False))});")
+        lines.append(f"SELECT SYSTEM$APPROVE_ONTOLOGY_TERM({lit(t[0])});")
     return "\n".join(lines) + "\n"
 
 
 def main():
     validate()
-    kinds = {k: sum(1 for t in TERMS if t[2] == k) for k in ("ENTITY", "METRIC", "TERM")}
+    kinds = {k: sum(1 for t in TERMS if t[2] == k) for k in ("ENTITY", "METRIC", "TERM", "POLICY")}
     print(f"domains={len(DOMAINS)} terms={len(TERMS)} {kinds} relationships={len(REL)} "
           f"representations={len(REP) + len(METRIC_REP)}")
 

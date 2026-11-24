@@ -275,15 +275,15 @@ def gen_04a():
     bon = load_module("build_ontology")
     return (header("04a-build-ontology", "scripts/build_ontology.py")
             + "-- First install only: the domain calls fail if the domains already exist.\n"
-              "-- install.sh runs this when SYSTEM$GET_GLOSSARY_SUMMARY() shows no domains, otherwise 04b.\n\n"
+              "-- install.sh runs this when SYSTEM$GET_ONTOLOGY_SUMMARY() shows no domains, otherwise 04b.\n\n"
             + bon.build_sql())
 
 
 def gen_04b():
     bon = load_module("build_ontology")
     return (header("04b-refresh-ontology", "scripts/build_ontology.py")
-            + "-- Re-install: rewrite every term's description and formula in place. Term IDs, relationships\n"
-              "-- and representations are kept. New terms or edges need 04a on a clean account.\n\n"
+            + "-- Re-install: an approved edit card per term sets its kind, description and formula. Term IDs,\n"
+              "-- relationships and representations are kept. New terms or edges need 04a on a clean account.\n\n"
             + bon.refresh_sql())
 
 

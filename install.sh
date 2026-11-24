@@ -77,7 +77,7 @@ run_step() {
       # The domain calls are not idempotent: build on a fresh account, otherwise refresh in place.
       local domains
       domains="$(snow sql -c "$CONN" --enable-templating NONE --format json \
-        -q "SELECT PARSE_JSON(SYSTEM\$GET_GLOSSARY_SUMMARY()):domainCount::INT AS N" | json_col N)"
+        -q "SELECT PARSE_JSON(SYSTEM\$GET_ONTOLOGY_SUMMARY()):domainCount::INT AS N" | json_col N)"
       if [[ -z "$domains" || "$domains" == "0" ]]; then
         echo "  no ontology domains yet; building"
         sql_file install/04a-build-ontology.sql

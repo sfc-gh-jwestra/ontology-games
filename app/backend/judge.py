@@ -120,7 +120,7 @@ def keep_retrieved(v: dict, ontology: dict) -> dict:
     out, seen = [], set()
     for c in v.get("ontology_contributions") or []:
         # The judge sometimes echoes the kind from the list: "RPG (TERM)".
-        key = re.sub(r"\s*\((ENTITY|METRIC|TERM)\)\s*$", "", str(c.get("node", "")).strip(), flags=re.I).lower()
+        key = re.sub(r"\s*\((ENTITY|METRIC|TERM|POLICY|DIMENSION)\)\s*$", "", str(c.get("node", "")).strip(), flags=re.I).lower()
         name = names.get(key)
         if name and name not in seen:
             seen.add(name)

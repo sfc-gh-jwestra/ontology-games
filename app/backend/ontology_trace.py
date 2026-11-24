@@ -28,6 +28,10 @@ def kind_label(name: str, kind: str) -> str:
         return "Class"
     if kind == "METRIC":
         return "Metric"
+    if kind == "POLICY":
+        return "Rule"
+    if kind == "DIMENSION":
+        return "Dimension"
     return "Rule" if name.endswith("Rule") else "Term"
 
 
