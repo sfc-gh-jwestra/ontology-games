@@ -24,6 +24,12 @@ tables:
   - name: MATCH_STATUS
     expr: MATCH_STATUS
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "FULL"
+    - "NONE"
+    - "PARTIAL"
+    - "UNEVALUABLE"
+    is_enum: true
     access_modifier: public_access
   metrics:
   - name: CLASSIFIED_GAME_COUNT

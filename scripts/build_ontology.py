@@ -7,46 +7,64 @@ as the business-ontology skill requires.
 scripts/generate_install_sql.py imports this module and writes:
     install/04a-build-ontology.sql    first install: domains, terms, relationships, representations
     install/04b-refresh-ontology.sql  re-install: rewrite every term's description and formula in place
-install.sh runs 04a when the three domains don't exist yet, otherwise 04b.
+    install/04c-drop-ontology.sql     teardown: empty and delete this demo's domains (install.sh --rebuild-ontology)
+install.sh runs 04a when the PlayStation Games domain doesn't exist yet, otherwise 04b.
 
-Usage (from the repo root): python3 scripts/build_ontology.py    # validate only, print counts
+D19: the three domains are subdomains of one root, PlayStation Games, so one Cortex Sense context
+(ONTOLOGY_DEMO.CONTEXTS.games_ontology_ctx) can bind to all of them. Representations point at the
+semantic views in semantic_views/ where a logical table, dimension, fact or metric covers the object;
+anything no view exposes keeps its physical table or column (listed by main()).
+
+Usage (from the repo root): app/.venv/bin/python scripts/build_ontology.py    # validate, print counts
 """
 import json
+from pathlib import Path
+
+import yaml
+
 DB = "ONTOLOGY_DEMO"
 CAT, SAL = f"{DB}.GAME_CATALOG", f"{DB}.GAME_SALES"
+ROOT = "PlayStation Games"
 D_CAT, D_COM, D_GEN = "Game Catalog", "Game Commerce", "Genre Taxonomy"
+SV_DIR = Path(__file__).resolve().parent.parent / "semantic_views"
+SV_CAT, SV_COM, SV_GEN = f"{CAT}.SV_GAME_CATALOG", f"{SAL}.SV_GAME_COMMERCE", f"{CAT}.SV_GENRE_TAXONOMY"
 
+ROOT_DESC = ("PlayStation games business: catalog, commerce and genre taxonomy. Parent of the Game Catalog, "
+             "Game Commerce and Genre Taxonomy domains; the Cortex Sense context games_ontology_ctx binds here.")
 DOMAINS = [
     (D_CAT, "What a game is: Game, Platform, Developer, Publisher, Franchise, Engine, modes and ratings. "
-            "Owns the canonical Game, Platform, Developer and Publisher classes for both systems."),
+            "Owns the canonical Game, Platform, Developer and Publisher classes for both systems. "
+            "Semantic view: ONTOLOGY_DEMO.GAME_CATALOG.SV_GAME_CATALOG."),
     (D_COM, "How a game earns money: Customer, products, transactions, subscriptions and revenue types "
-            "(GAME_SALES). Owns the canonical Customer class."),
-    (D_GEN, "How a game is classified: Genre, its feature dimensions and a curated set of genres."),
+            "(GAME_SALES). Owns the canonical Customer class. "
+            "Semantic view: ONTOLOGY_DEMO.GAME_SALES.SV_GAME_COMMERCE."),
+    (D_GEN, "How a game is classified: Genre, its feature dimensions and a curated set of genres. "
+            "Semantic view: ONTOLOGY_DEMO.GAME_CATALOG.SV_GENRE_TAXONOMY."),
 ]
+
+
+def dom_fqn(leaf):
+    return f"{ROOT}.{leaf}"
 
 # (name, domain, kind, synonyms, description[, formula])
 TERMS = [
     # ---------------- Phase 2a: canonical classes (D1-D3)
     ("Game", D_CAT, "ENTITY", ["Title", "Store Title", "Product Title"],
      "A video game. Master record GAME_CATALOG.GAMES (GAME_ID, GAME_NAME, RELEASE_DATE as DATE, STATUS, POV). "
-     "The Sales system calls a game a TITLE: GAME_SALES.TITLES (TITLE_ID 5001-5090 is a Sales-only key; "
+     "The Sales system calls a game a TITLE: GAME_SALES.TITLES (TITLE_ID is a Sales-only key; "
      "CATALOG_GAME_ID links to GAMES.GAME_ID but is NULL for some titles; RELEASE_DATE is text YYYYMMDD). "
-     "Store codes are in GAME_SALES.TITLE_CODE_XREF. 8 Sales names differ: GT7 = Gran Turismo 7, "
-     "Ghost of Yotei = Ghost of Yōtei, DEATH STRANDING 2 = Death Stranding 2: On the Beach, "
-     "Spider-Man 2 = Marvel's Spider-Man 2, God of War Ragnarok = God of War Ragnarök, "
-     "Ratchet and Clank Rift Apart = Ratchet & Clank: Rift Apart, The Last of Us Part 1 = The Last of Us Part I, "
-     "Demons Souls = Demon's Souls. Match a Title to a Game with the Game Identity Match Rule. "
+     "Match a Title to a Game with the Game Identity Match Rule. "
      "GRAIN: one game is sold as many SKUs (Digital Products); count games, not products. "
      "To count games with sales, resolve each sale to a catalog GAME_ID first, then COUNT(DISTINCT GAME_ID)."),
     ("Platform", D_CAT, "ENTITY", ["Console", "Store Platform", "System"],
-     "A hardware platform or storefront a game runs on. Catalog GAME_CATALOG.PLATFORMS (PLATFORM_NAME like PS5, "
-     "Pc_gaming, XBOX_ONE). Sales GAME_SALES.PLATFORMS (same PLATFORM_ID values; PLATFORM_NAME like PlayStation 5, "
-     "PC (Steam); PLATFORM_CODE like PS5, PC). PLATFORM_ID is the only key shared by both systems. "
+     "A hardware platform or storefront a game runs on. Catalog GAME_CATALOG.PLATFORMS and Sales GAME_SALES.PLATFORMS "
+     "share PLATFORM_ID values but name platforms differently (see Platform Code). PLATFORM_ID is the only key shared "
+     "by both systems. "
      "Not the Platformer genre."),
     ("Developer", D_CAT, "ENTITY", ["Studio", "Development Studio"],
-     "The studio that builds a game. No table of its own: GAMES.DEVELOPER_ID, GAMES.DEVELOPER_NAME "
-     "(e.g. Santa_Monica_Studio), GAMES.DEVELOPER_IS_INDIE; GAME_CATALOG.STUDIO_ACQUISITIONS.STUDIO_NAME. "
-     "Sales calls it TITLES.STUDIO (Santa Monica Studio, spaces instead of underscores). "
+     "The studio that builds a game. No table of its own: GAMES.DEVELOPER_ID, GAMES.DEVELOPER_NAME, "
+     "GAMES.DEVELOPER_IS_INDIE; GAME_CATALOG.STUDIO_ACQUISITIONS.STUDIO_NAME. "
+     "Sales calls it TITLES.STUDIO and writes the name with spaces where the Catalog uses underscores. "
      "NOT ENGINES.DEVELOPER_COMPANY, which is the engine vendor."),
     ("Publisher", D_CAT, "ENTITY", ["Label", "Publishing Label", "SIE"],
      "The company that publishes a game. No table of its own: GAMES.PUBLISHER_ID / PUBLISHER_NAME "
@@ -71,24 +89,22 @@ TERMS = [
     ("Age Rating", D_CAT, "ENTITY", ["Content Rating"],
      "Content rating of a game. GAME_CATALOG.AGE_RATINGS (RATING_SYSTEM, RATING_VALUE, MIN_AGE) and GAME_RATINGS."),
     ("Genre", D_GEN, "ENTITY", ["Game Genre", "Game Type"],
-     "Classification of a game by its features. GAME_CATALOG.GENRE_RULES (46 rows, single parent PARENT_GENRE, "
+     "Classification of a game by its features. GAME_CATALOG.GENRE_RULES (single parent PARENT_GENRE, "
      "RULE_DEFINITION, DISJOINT_WITH) and VW_GENRE_HIERARCHY (depth, path, leaf). Membership is inferred per game "
      "in GAME_GENRE_CLASSIFICATION: a game is in a genre only when MATCH_STATUS = 'FULL'. A parent genre's members "
      "are the union of its descendants' members; parent genres have no FULL rows of their own, so for any parent or "
      "top-level genre use GAME_CATALOG.VW_GAME_GENRE_ROLLUP (logical table GENRE_ROLLUP, column ROLLUP_GENRE), "
      "not GENRE_CLASSIFICATION.GENRE. See the Genre Roll-up Rule, the Genre Rule term and the curated genre terms."),
     ("Feature Category", D_GEN, "ENTITY", [],
-     "A group of concrete feature values used by genre rules. GAME_CATALOG.GENRE_CATEGORY_MAP "
-     "(Combat, Exploration, Multiplayer, Choice, Puzzle...)."),
+     "A group of concrete feature values used by genre rules. GAME_CATALOG.GENRE_CATEGORY_MAP."),
     ("Gameplay Type", D_GEN, "ENTITY", ["Gameplay"],
-     "How a game plays. GAMEPLAY_TYPES + GAME_GAMEPLAY (free_shooting, Co-op, OpenWorld, PVP...)."),
+     "How a game plays. GAMEPLAY_TYPES + GAME_GAMEPLAY."),
     ("Mechanic", D_GEN, "ENTITY", ["Game Mechanic"],
-     "A rule system in a game. MECHANICS + GAME_MECHANICS (permanent_death, crafting, QTE...)."),
+     "A rule system in a game. MECHANICS + GAME_MECHANICS."),
     ("Context", D_GEN, "ENTITY", ["Setting", "Theme"],
-     "Setting or theme of a game. CONTEXTS + GAME_CONTEXTS (historical, mithical, zombies_invasion...)."),
+     "Setting or theme of a game. CONTEXTS + GAME_CONTEXTS."),
     ("Narrative Structure", D_GEN, "ENTITY", ["Story Structure"],
-     "How a game's story is structured. NARRATIVE_STRUCTURES via GAMES.NARRATIVE_STRUCTURE_ID "
-     "(linear, branching, emergent...)."),
+     "How a game's story is structured. NARRATIVE_STRUCTURES via GAMES.NARRATIVE_STRUCTURE_ID."),
     ("Digital Product", D_COM, "ENTITY", ["SKU", "Add-on", "Store Product"],
      "A sellable digital item for a game. GAME_SALES.DIGITAL_PRODUCTS (DIGITAL_PRODUCT_ID, TITLE_ID, CATEGORY_ID, "
      "PRODUCT_NAME, LIST_PRICE, IS_CONSUMABLE, SKU_CODE, STATUS). "
@@ -98,8 +114,8 @@ TERMS = [
     ("Subscription Plan", D_COM, "ENTITY", ["PlayStation Plus Plan", "PS Plus Tier"],
      "A subscription offering. GAME_SALES.SUBSCRIPTION_PLANS (PlayStation Plus tiers, annual billing)."),
     ("Digital Transaction", D_COM, "ENTITY", ["Digital Purchase"],
-     "A purchase of a digital product. GAME_SALES.DIGITAL_PRODUCT_TRANSACTIONS (PLAYER_ID = customer; TITLE_ID is "
-     "NULL for every 10th row - recover the game via DIGITAL_PRODUCT_ID -> DIGITAL_PRODUCTS.TITLE_ID; GROSS_REVENUE, "
+     "A purchase of a digital product. GAME_SALES.DIGITAL_PRODUCT_TRANSACTIONS (PLAYER_ID = customer; TITLE_ID can be "
+     "NULL - recover the game via DIGITAL_PRODUCT_ID -> DIGITAL_PRODUCTS.TITLE_ID; GROSS_REVENUE, "
      "PLATFORM_COMMISSION_PCT, NET_DEVELOPER_REVENUE = publisher share)."),
     ("Hardware Sale", D_COM, "ENTITY", ["Hardware Purchase"],
      "A purchase of a hardware product. GAME_SALES.HARDWARE_SALES_TRANSACTIONS (BUYER_ID = customer, REGION in "
@@ -114,7 +130,7 @@ TERMS = [
     # ---------------- Phase 3: metrics
     ("Digital Gross Revenue", D_COM, "METRIC", ["Digital Revenue", "Digital Sales"],
      "Gross value of all digital store sales, before platform commission. Grain: one row per purchase in "
-     "DIGITAL_PRODUCT_TRANSACTIONS. Include every row: do NOT filter TITLE_ID IS NOT NULL; about 1 in 10 rows has no "
+     "DIGITAL_PRODUCT_TRANSACTIONS. Include every row: do NOT filter TITLE_ID IS NOT NULL; rows with no "
      "TITLE_ID but still belongs to a game through DIGITAL_PRODUCT_ID -> DIGITAL_PRODUCTS.TITLE_ID. Region: join "
      "PLAYER_ID to CUSTOMER_ACCOUNTS (SIE Region Code). Additive across games, products, customers and time. "
      "Includes physical editions sold as BASE_GAME_PHYSICAL (see Revenue Type Code).",
@@ -159,10 +175,11 @@ TERMS = [
      "JOIN REVENUE_TYPES r ON r.CATEGORY_ID = p.CATEGORY_ID WHERE r.MONETIZATION_TYPE = 'BATTLE_PASS'"),
     ("Currently Exclusive Game Count", D_COM, "METRIC", ["Current Exclusives"],
      "Game-platform pairs exclusive today. Grain: one row per game and platform in Sales GAME_PLATFORMS. "
-     "IS_EXCLUSIVE is text 'Y'/'N' in Sales (BOOLEAN in Catalog), so compare to 'Y'. Timed exclusives count only "
-     "while EXCLUSIVE_END is today or later. Counts pairs, not games.",
+     "IS_EXCLUSIVE is text 'Y'/'N' in Sales (BOOLEAN in Catalog), so compare to 'Y'. EXCLUSIVITY_TYPE is PERMANENT or "
+     "TIMED_EXPIRED (there is no plain TIMED value); a timed exclusive counts only while EXCLUSIVE_END is today or "
+     "later, and IS_EXCLUSIVE stays 'Y' after it expires. Counts pairs, not games.",
      "COUNT(*) FROM ONTOLOGY_DEMO.GAME_SALES.GAME_PLATFORMS WHERE IS_EXCLUSIVE = 'Y' AND (EXCLUSIVITY_TYPE = 'PERMANENT' "
-     "OR (EXCLUSIVITY_TYPE = 'TIMED' AND EXCLUSIVE_END >= CURRENT_DATE))"),
+     "OR (EXCLUSIVITY_TYPE LIKE 'TIMED%' AND EXCLUSIVE_END >= CURRENT_DATE))"),
     ("Game Revenue", D_CAT, "METRIC", ["Title Revenue", "Revenue per Game"],
      "Revenue per catalog Game. Title per row = COALESCE(t.TITLE_ID, p.TITLE_ID); resolve each title to a Game via "
      "TITLES.CATALOG_GAME_ID, then TITLE_CODE_XREF.CATALOG_GAME_ID, then name + release year (Game Identity Match Rule; "
@@ -218,58 +235,71 @@ TERMS = [
      "spelled without accents in Sales. Apply all three routes; "
      "skipping (2) and (3) leaves titles unmatched and undercounts revenue."),
     ("Sales Title ID", D_COM, "TERM", ["TITLE_ID"],
-     "GAME_SALES.TITLES.TITLE_ID (5001-5090), a Sales-only key that does NOT equal GAME_ID. Used in DIGITAL_PRODUCTS, "
-     "Sales GAME_PLATFORMS, Sales GAME_MONETIZATION, DIGITAL_PRODUCT_TRANSACTIONS (NULL for every 10th row) and the "
+     "GAME_SALES.TITLES.TITLE_ID, a Sales-only key that does NOT equal GAME_ID. Used in DIGITAL_PRODUCTS, "
+     "Sales GAME_PLATFORMS, Sales GAME_MONETIZATION, DIGITAL_PRODUCT_TRANSACTIONS (can be NULL there) and the "
      "revenue views."),
     ("Title Code", D_COM, "TERM", ["Store Code", "PlayStation Store Code", "CUSA Code", "PPSA Code"],
-     "GAME_SALES.TITLE_CODE_XREF.TITLE_CODE, the PlayStation Store code per game and platform. Prefix: PPSA = PS5, "
-     "CUSA = PS4, NPUA = PS3, PCSA = PS Vita, SLUS = PS2. PC and Switch releases have no code. 100 codes; 12 games have "
-     "more than one. TITLE_CODE_XREF.CATALOG_GAME_ID is the only route to the catalog for some titles."),
+     "GAME_SALES.TITLE_CODE_XREF.TITLE_CODE, the PlayStation Store code per game and platform. The 4-letter prefix "
+     "identifies the platform (e.g. PPSA = PS5, CUSA = PS4); the platform of each code is looked up at runtime "
+     "from TITLE_CODE_XREF.PLATFORM_CODE. PC and Switch releases have no code. A game can have more than one code. "
+     "TITLE_CODE_XREF.CATALOG_GAME_ID is the only route to the catalog for some titles."),
     ("SKU Code", D_COM, "TERM", ["Product Code"],
      "GAME_SALES.DIGITAL_PRODUCTS.SKU_CODE, format <TitleCode>-C<CC><SS>: prefix = the game's newest-generation "
      "Title Code, CC = REVENUE_TYPES.CATEGORY_ID (2 digits), SS = sequence within that title and category. "
-     "Example PPSA97384-C0301 = Horizon Forbidden West, BASE_GAME_DIGITAL. Decode a SKU by matching its prefix to "
+     "Decode a SKU by matching its prefix to "
      "TITLE_CODE_XREF.TITLE_CODE and its CC to REVENUE_TYPES.CATEGORY_ID. Some products have no SKU (their game has "
      "no PlayStation code)."),
 
     # ---------------- Phase 4b: code-mapping terms
     ("Game Lifecycle Status", D_CAT, "TERM", [],
-     "GAMES.STATUS: RELEASED, REMASTERED, DELISTED (Concord). Different from Account Status and Listing Status, "
-     "which share the column name STATUS."),
+     "GAMES.STATUS: the release state of a catalog game (e.g. RELEASED, DELISTED). Valid values are looked up at "
+     "runtime from the representation. Different from Account Status and Listing Status, which share the column "
+     "name STATUS."),
     ("Franchise Relationship Type", D_CAT, "TERM", ["Sequel Type"],
-     "GAME_FRANCHISES.RELATIONSHIP_TYPE: original, sequel, prequel, spinoff, remake, spiritual_successor. "
-     "RELATED_GAME_ID may point to another franchise (Saros -> Returnal, The Inpatient -> Until Dawn)."),
+     "GAME_FRANCHISES.RELATIONSHIP_TYPE: how a franchise entry relates to an earlier game (e.g. sequel, remake). "
+     "Valid values are looked up at runtime from the representation. RELATED_GAME_ID may point to a game in "
+     "another franchise."),
     ("Age Rating System", D_CAT, "TERM", ["ESRB", "PEGI", "CERO"],
-     "AGE_RATINGS.RATING_SYSTEM / RATING_VALUE. Approximate equivalents: ESRB E = PEGI 3 = CERO A; ESRB T is about "
-     "PEGI 16 / CERO C; ESRB M = PEGI 18 = CERO Z."),
+     "AGE_RATINGS.RATING_SYSTEM / RATING_VALUE. Boards rate independently, so equivalents are ranges, not exact: "
+     "ESRB E = PEGI 3; ESRB E10+ = PEGI 7; ESRB T = PEGI 12 or 16; ESRB M = PEGI 16 or 18 (usually 18). "
+     "CERO equivalents (E ~ CERO A, T ~ CERO C, M ~ CERO Z) come from the boards' published scales; no game "
+     "in this data has a CERO rating. MIN_AGE gives a board-neutral minimum age."),
     ("Monetization Model", D_CAT, "TERM", ["Business Model"],
-     "MONETIZATION_TYPES.MONETIZATION_NAME (both systems; lower case): premium, free_to_play, microtransactions, "
-     "battle_pass, loot_boxes, dlc, subscription, ads, season_pass. A business-model TAG on a game; nothing priced. "
-     "LiveService is a business model, not a genre. Do not confuse with Revenue Type Code (same words, what was sold)."),
+     "MONETIZATION_TYPES.MONETIZATION_NAME (both systems; lower case, e.g. premium, free_to_play). Valid values "
+     "are looked up at runtime from the representation. A business-model TAG on a game; nothing priced. "
+     "LiveService is a business model, not a genre. Do not confuse with Revenue Type Code (same words, what was "
+     "sold)."),
     ("Platform Code", D_CAT, "TERM", ["Platform Name"],
-     "One platform, two naming conventions. Catalog PLATFORMS.PLATFORM_NAME: PS5, PS4, PS3, PS2, PS_Vita, Pc_gaming, "
-     "XBOX_ONE, Xbox_Series, Nintendo_Switch... Sales PLATFORMS.PLATFORM_CODE / PLATFORM_NAME: PS5 / PlayStation 5, "
-     "PS4 / PlayStation 4, PSV / PlayStation Vita, PC / PC (Steam), NSW / Nintendo Switch... Join on PLATFORM_ID."),
+     "One platform, two naming conventions: Catalog PLATFORMS.PLATFORM_NAME uses underscored names (e.g. PS_Vita); "
+     "Sales PLATFORMS.PLATFORM_CODE / PLATFORM_NAME use short codes and display names (e.g. PSV / PlayStation "
+     "Vita). Valid values in each system are looked up at runtime from the representation. Join on PLATFORM_ID, "
+     "never on the name."),
     ("Revenue Type Code", D_COM, "TERM", ["Sold Item Type"],
-     "REVENUE_TYPES.MONETIZATION_TYPE (upper case, 13 values): BASE_GAME_DIGITAL, BASE_GAME_PHYSICAL, DLC, EXPANSION, "
-     "SEASON_PASS, BATTLE_PASS, COSMETIC_MICROTRANSACTION, CONSUMABLE_MICROTRANSACTION, LOOT_BOX, VIRTUAL_CURRENCY, "
-     "HARDWARE_CONSOLE, HARDWARE_PERIPHERAL, SUBSCRIPTION. What was actually SOLD. WARNING: BASE_GAME_PHYSICAL is in "
+     "REVENUE_TYPES.MONETIZATION_TYPE (upper case, e.g. BASE_GAME_DIGITAL, BATTLE_PASS): what was actually SOLD. "
+     "Valid values are looked up at runtime from the representation. WARNING: BASE_GAME_PHYSICAL is in "
      "CATEGORY_GROUP 'DIGITAL', so digital by group includes physical editions."),
     ("SIE Region Code", D_COM, "TERM", ["Customer Region"],
-     "CUSTOMER_ACCOUNTS.REGION: SIEA = North America, SIEE = Europe, SIEJ = Japan, SIEAP = Asia-Pacific, "
-     "SIELA = Latin America."),
+     "CUSTOMER_ACCOUNTS.REGION: SIE regional-entity code (e.g. SIEA). Codes and region names are looked up at "
+     "runtime from the SIE_REGION lookup table (representation). Not the Sales Region Codes used on hardware "
+     "sales."),
     ("Sales Region Code", D_COM, "TERM", ["Hardware Region"],
-     "HARDWARE_SALES_TRANSACTIONS.REGION: NA = North America, EU = Europe, JP = Japan, ASIA = Asia-Pacific, "
-     "LATAM = Latin America."),
+     "HARDWARE_SALES_TRANSACTIONS.REGION: short sales region code (e.g. NA). Codes and region names are looked up "
+     "at runtime from the SALES_REGION lookup table (representation). Not the SIE Region Codes used on customer "
+     "accounts."),
     ("Account Status", D_COM, "TERM", [],
-     "CUSTOMER_ACCOUNTS.STATUS: A = active, S = suspended, C = closed. Active customers = 'A' only."),
+     "CUSTOMER_ACCOUNTS.STATUS: single-letter account state code (e.g. A). Codes and their labels are looked up at "
+     "runtime from the ACCOUNT_STATUS lookup table (representation). Active customers = 'A' only."),
     ("Listing Status", D_COM, "TERM", [],
-     "DIGITAL_PRODUCTS.STATUS: LIVE, DELISTED (store availability of a product)."),
+     "DIGITAL_PRODUCTS.STATUS: store availability of a product (e.g. LIVE). Valid values are looked up at runtime "
+     "from the representation."),
     ("Exclusivity Flag", D_COM, "TERM", [],
-     "Sales GAME_PLATFORMS.IS_EXCLUSIVE is text 'Y'/'N' (Catalog uses BOOLEAN). Currently exclusive = PERMANENT, "
-     "or TIMED with EXCLUSIVE_END >= today."),
+     "Sales GAME_PLATFORMS.IS_EXCLUSIVE is text 'Y'/'N' (Catalog uses BOOLEAN). EXCLUSIVITY_TYPE says how long the "
+     "exclusive lasts (e.g. PERMANENT); valid types are looked up at runtime from "
+     "SALES_GAME_PLATFORMS.EXCLUSIVITY_TYPE. Currently exclusive = IS_EXCLUSIVE 'Y' AND (PERMANENT, or a TIMED* "
+     "type with EXCLUSIVE_END >= today); IS_EXCLUSIVE is not reset when a timed exclusive expires."),
     ("POV Code", D_GEN, "TERM", ["Point of View", "Perspective"],
-     "GAMES.POV: 1P = first person, 3P = third person."),
+     "GAMES.POV: point-of-view code (e.g. 1P). Codes and labels are looked up at runtime from the POINT_OF_VIEW "
+     "lookup table (representation); NULL = not recorded."),
     ("Genre Roll-up Rule", D_GEN, "POLICY", ["Genre Hierarchy Rule", "Parent Genre Rule"],
      "How to count or sum a genre including its subgenres. GAME_CATALOG.VW_GAME_GENRE_ROLLUP (logical table "
      "GENRE_ROLLUP) has one row per game per genre it belongs to: each FULL-matched genre plus all its ancestors in "
@@ -280,7 +310,8 @@ TERMS = [
      "per genre and belongs to several genres, so per-genre counts and revenue overlap and are not additive. "
      "(4) 'Which genre' ranks top-level genres (ROLLUP_DEPTH = 1, plus RPG per rule 2) unless subgenres are asked for."),
     ("Genre Match Status", D_GEN, "TERM", [],
-     "GAME_GENRE_CLASSIFICATION.MATCH_STATUS: FULL = member; PARTIAL, NONE, UNEVALUABLE = not a member."),
+     "GAME_GENRE_CLASSIFICATION.MATCH_STATUS: FULL = member; every other value (e.g. PARTIAL) = not a member. "
+     "Valid values are looked up at runtime from the representation."),
     ("Genre Rule", D_GEN, "POLICY", ["Genre Definition"],
      "GENRE_RULES is the executable source (used by SP_CLASSIFY_GAMES). RULE_DEFINITION syntax: hasX VALUE v (exact "
      "value), hasX SOME Category (any value in a GENRE_CATEGORY_MAP category), MIN/MAX (player count), NOT(...), "
@@ -297,25 +328,29 @@ MEMBERSHIP = ("Membership: FULL match in GAME_GENRE_CLASSIFICATION; a parent's m
               "descendants, queryable as GENRE_ROLLUP.ROLLUP_GENRE = '{v}' (VW_GAME_GENRE_ROLLUP; see Genre Roll-up "
               "Rule). Source value GENRE_RULES.GENRE = '{v}'.")
 GENRES = [
-    ("Action", ["action games"], "Top-level. Members = union of Shooter, Fighting, Platformer, Stealth, Survival, "
-     "ActionRPG, DynamicAdventure and their subgenres."),
-    ("Adventure", ["adventure games"], "Top-level. Includes Explorative, InteractiveMovie, Metroidvania, VisualNovel."),
+    ("Action", ["action games"], "Top-level. Its subgenres (e.g. Shooter, Fighting) are looked up at runtime from "
+     "GENRE_RULES.PARENT_GENRE."),
+    ("Adventure", ["adventure games"], "Top-level. Its subgenres (e.g. Explorative, Metroidvania) are looked up at "
+     "runtime from GENRE_RULES.PARENT_GENRE."),
     ("RPG", ["role-playing game", "roleplaying game"], "Top-level. Members = RPG + Roguelike + ActionRPG + Soulslike. "
      "ActionRPG and Soulslike sit under Action in GENRE_RULES, so ROLLUP_GENRE = 'RPG' alone misses them; always "
      "use ROLLUP_GENRE IN ('RPG', 'Roguelike', 'ActionRPG', 'Soulslike'). Count distinct games."),
-    ("Horror", ["horror games"], "Top-level. Includes Gore, Psychological, SurvivalHorror. Disjoint with Cozy."),
-    ("Simulator", ["sim", "simulation game"], "Top-level. Includes DatingSim, DrivingSim, JobSim, Management, SandBox, "
-     "Sport. Most sim rules are unmet by the data."),
+    ("Horror", ["horror games"], "Top-level. Its subgenres (e.g. SurvivalHorror) are looked up at runtime from "
+     "GENRE_RULES.PARENT_GENRE, and disjoint genres (e.g. Cozy) from GENRE_RULES.DISJOINT_WITH."),
+    ("Simulator", ["sim", "simulation game"], "Top-level. Its subgenres (e.g. DrivingSim, Sport) are looked up at "
+     "runtime from GENRE_RULES.PARENT_GENRE. Most sim rules are unmet by the data."),
     ("Strategic", ["strategy", "strategy game"], "Top-level leaf."),
-    ("Shooter", ["shooter games", "gunplay"], "Parent Action. Rule hasGameplay VALUE free_shooting. Variants "
-     "FPS and TPS (axis: point of view)."),
-    ("FPS", ["first-person shooter", "first person shooter"], "Variant of Shooter with POV 1P. Disjoint with TPS. "
+    ("Shooter", ["shooter games", "gunplay"], "Parent Action. Rule hasGameplay VALUE free_shooting. Its variants "
+     "(e.g. FPS) are looked up at runtime from GENRE_RULES.PARENT_GENRE; the axis is point of view."),
+    ("FPS", ["first-person shooter", "first person shooter"], "Variant of Shooter with POV 1P. Disjoint genres "
+     "(e.g. TPS) are looked up at runtime from GENRE_RULES.DISJOINT_WITH. "
      "Use GENRE = 'FPS'; 'first-person shooter' is not a stored value."),
     ("TPS", ["third-person shooter", "third person shooter"], "Variant of Shooter with POV 3P."),
     ("ActionRPG", ["action RPG", "ARPG"], "Parent Action; also an RPG."),
     ("Soulslike", ["Soulsborne", "souls-like"], "Parent ActionRPG; also an RPG. Its rule needs melee_combat and "
      "a difficulty attribute that do not exist in the data, so it has no FULL matches."),
-    ("Fighting", ["fighter", "versus fighting"], "Parent Action. Includes Match, Scrolling."),
+    ("Fighting", ["fighter", "versus fighting"], "Parent Action. Its subgenres (e.g. Match) are looked up at runtime "
+     "from GENRE_RULES.PARENT_GENRE."),
     ("Platformer", ["platform game", "platforming"], "Parent Action. Not the Platform entity."),
     ("Stealth", ["stealth action"], "Parent Action."),
 ]
@@ -398,6 +433,11 @@ def V(fqn):
     return {"refType": "VIEW", "fqn": fqn, "objectName": fqn.split(".")[-1]}
 def C(fqn, col):
     return {"refType": "COLUMN", "fqn": fqn, "dimensionName": col}
+def SV(fqn):
+    return {"refType": "SEMANTIC_VIEW", "fqn": fqn, "objectName": fqn.split(".")[-1]}
+def M(sv, entity, metric):
+    return {"refType": "SEMANTIC_VIEW", "fqn": sv, "subObjectType": "METRIC",
+            "entityQualifier": entity, "subObjectName": metric}
 
 REP = [
     ("Game", T(f"{CAT}.GAMES")), ("Game", T(f"{SAL}.TITLES")), ("Game", T(f"{SAL}.TITLE_CODE_XREF")),
@@ -439,11 +479,15 @@ REP = [
     ("Platform Code", C(f"{SAL}.PLATFORMS", "PLATFORM_NAME")),
     ("Revenue Type Code", C(f"{SAL}.REVENUE_TYPES", "MONETIZATION_TYPE")),
     ("SIE Region Code", C(f"{SAL}.CUSTOMER_ACCOUNTS", "REGION")),
+    ("SIE Region Code", T(f"{SAL}.SIE_REGION")),
     ("Sales Region Code", C(f"{SAL}.HARDWARE_SALES_TRANSACTIONS", "REGION")),
+    ("Sales Region Code", T(f"{SAL}.SALES_REGION")),
     ("Account Status", C(f"{SAL}.CUSTOMER_ACCOUNTS", "STATUS")),
+    ("Account Status", T(f"{SAL}.ACCOUNT_STATUS")),
     ("Listing Status", C(f"{SAL}.DIGITAL_PRODUCTS", "STATUS")),
     ("Exclusivity Flag", C(f"{SAL}.GAME_PLATFORMS", "IS_EXCLUSIVE")),
     ("POV Code", C(f"{CAT}.GAMES", "POV")),
+    ("POV Code", T(f"{CAT}.POINT_OF_VIEW")),
     ("Genre Match Status", C(f"{CAT}.GAME_GENRE_CLASSIFICATION", "MATCH_STATUS")),
     ("Genre Rule", C(f"{CAT}.GENRE_RULES", "RULE_DEFINITION")),
 ] + [(g, C(f"{CAT}.GENRE_RULES", "GENRE")) for g, _, _ in GENRES]
@@ -457,6 +501,12 @@ METRIC_REP = [
     ("Hardware Revenue", C(HST, "GROSS_REVENUE")),
     ("Subscription Revenue", C(SCH, "GROSS_REVENUE")),
     ("Total Platform Revenue", T(HST)), ("Total Platform Revenue", T(DPT)), ("Total Platform Revenue", T(SCH)),
+    # D19: the semantic view metrics that compute these values
+    ("Digital Gross Revenue", M(SV_COM, "DIGITAL_TRANSACTIONS", "TOTAL_GROSS_REVENUE")),
+    ("Net Publisher Revenue", M(SV_COM, "DIGITAL_TRANSACTIONS", "TOTAL_NET_DEVELOPER_REVENUE")),
+    ("Hardware Revenue", M(SV_COM, "HARDWARE_SALES", "HARDWARE_GROSS_REVENUE")),
+    ("Subscription Revenue", M(SV_COM, "SUBSCRIPTION_CHARGES", "SUBSCRIPTION_GROSS_REVENUE")),
+    ("Weighted Overlap", M(SV_GEN, "GAME_SIMILARITY", "AVG_WEIGHTED_OVERLAP")),
     ("Active Customer Count", C(f"{SAL}.CUSTOMER_ACCOUNTS", "STATUS")),
     ("Battle Pass Sales Revenue", C(DPT, "GROSS_REVENUE")),
     ("Currently Exclusive Game Count", C(f"{SAL}.GAME_PLATFORMS", "IS_EXCLUSIVE")),
@@ -483,6 +533,93 @@ FORBIDDEN_WORDS = ["Correct:", "Wrong ("]
 FORBIDDEN_COUNTS = [" 43 ", " 10 games", " 53", " 89 ", " 87 ", " 351", " games:", " 0 games"]
 
 
+# D19: whole-view representations for each domain's anchor entities
+SV_REP = [("Game", SV(SV_CAT)), ("Customer", SV(SV_COM)), ("Digital Transaction", SV(SV_COM)),
+          ("Genre", SV(SV_GEN))]
+
+
+# ---------------- D19: semantic view lookup (physical table / column -> logical table, member)
+def load_sv_index():
+    """Read semantic_views/*.yaml. Only tables a view defines itself count (imports are skipped), so each
+    physical object maps to the domain view that owns it."""
+    tables, members = {}, {}
+    for path in sorted(SV_DIR.glob("*.yaml")):
+        first = path.read_text().splitlines()[0]
+        sv_fqn = first.split("Semantic view", 1)[1].strip()
+        spec = yaml.safe_load(path.read_text())
+        for t in spec.get("tables") or []:
+            b = t["base_table"]
+            phys = f"{b['database']}.{b['schema']}.{b['table']}".upper()
+            tables.setdefault(phys, (sv_fqn, t["name"]))
+            for kind, key in (("DIMENSION", "dimensions"), ("FACT", "facts")):
+                for m in t.get(key) or []:
+                    col = str(m.get("expr", "")).strip().upper()
+                    members.setdefault((phys, col), (sv_fqn, t["name"], kind, m["name"]))
+            for m in t.get("metrics") or []:
+                members.setdefault((sv_fqn, t["name"], m["name"]), (sv_fqn, t["name"], "METRIC", m["name"]))
+    return tables, members
+
+
+SV_TABLES, SV_MEMBERS = load_sv_index()
+FALLBACKS = []  # (term, physical ref) kept physical because no semantic view covers it
+
+
+def resolve(term, ref):
+    """Point a physical table, view or column ref at the semantic view member that covers it."""
+    rt = ref["refType"]
+    if rt in ("TABLE", "VIEW") and ref["fqn"].upper() in SV_TABLES:
+        sv, logical = SV_TABLES[ref["fqn"].upper()]
+        return {"refType": "SEMANTIC_VIEW", "fqn": sv, "subObjectType": "ENTITY", "subObjectName": logical}
+    if rt == "COLUMN" and (ref["fqn"].upper(), ref["dimensionName"].upper()) in SV_MEMBERS:
+        sv, logical, kind, name = SV_MEMBERS[(ref["fqn"].upper(), ref["dimensionName"].upper())]
+        return {"refType": "SEMANTIC_VIEW", "fqn": sv, "subObjectType": kind,
+                "entityQualifier": logical, "subObjectName": name}
+    if rt == "SEMANTIC_VIEW":
+        if ref.get("subObjectType") == "METRIC":
+            key = (ref["fqn"], ref["entityQualifier"], ref["subObjectName"])
+            assert key in SV_MEMBERS, f"{term}: unknown semantic view metric {key}"
+        return ref
+    FALLBACKS.append((term, ref))
+    return ref
+
+
+def sv_label(ref):
+    """Short semantic view path for a description: SV_GAME_COMMERCE CUSTOMERS.REGION."""
+    sv = ref["fqn"].split(".")[-1]
+    if ref.get("subObjectType") == "ENTITY":
+        return f"{sv} {ref['subObjectName']}"
+    if ref.get("subObjectType"):
+        return f"{sv} {ref['entityQualifier']}.{ref['subObjectName']}"
+    return sv
+
+
+def resolved_reps():
+    """(term, ref) for every representation, semantic view first, de-duplicated."""
+    FALLBACKS.clear()
+    out, seen = [], set()
+    for term, ref in SV_REP + REP + METRIC_REP:
+        res = resolve(term, ref)
+        key = (term, json.dumps(res, sort_keys=True))
+        if key not in seen:
+            seen.add(key)
+            out.append((term, res))
+    return out
+
+
+def description(t, reps):
+    """The term's description plus the semantic view paths that represent it."""
+    paths = list(dict.fromkeys(sv_label(r) for n, r in reps if n == t[0] and r["refType"] == "SEMANTIC_VIEW"))
+    return f"{t[4]} Semantic view: {'; '.join(paths)}." if paths else t[4]
+
+
+TERM_DOMAIN = {t[0]: t[1] for t in TERMS}
+
+
+def tref(name):
+    """Term reference by FQN (root.domain.term): bare names collide with other domains in the account."""
+    return f"{dom_fqn(TERM_DOMAIN[name])}.{name}"
+
+
 def check_leaks(name, text):
     flat = text.replace(",", "")
     for v in FORBIDDEN:
@@ -503,55 +640,105 @@ def validate():
     assert len(syns) == len(set(syns)), "a synonym appears on more than one node"
     for s, t, _ in REL:
         assert s in names and t in names, f"unknown endpoint {s} -> {t}"
-    for term, _ in REP + METRIC_REP:
+    for term, _ in SV_REP + REP + METRIC_REP:
         assert term in names, f"unknown representation term {term}"
+    assert all("." not in n for n in names), "a term name contains a dot, which breaks its FQN"
+    reps = resolved_reps()
     for t in TERMS:
-        check_leaks(t[0], t[4])
-    for name, desc in DOMAINS:
+        check_leaks(t[0], description(t, reps))
+    for name, desc in DOMAINS + [(ROOT, ROOT_DESC)]:
         check_leaks(name, desc)
+    return reps
 
 
 def build_sql():
-    """Full build for an account with no ontology domains yet."""
-    validate()
-    lines = ["-- 1. Domains", *[f"SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN({lit(n)}, {lit(d)});" for n, d in DOMAINS],
+    """Full build: the PlayStation Games root, its three subdomains, terms, relationships, representations."""
+    reps = validate()
+    lines = ["-- 1. Domains: the root, then its three subdomains (Parent.Child)",
+             f"SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN({lit(ROOT)}, {lit(ROOT_DESC)});",
+             *[f"SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN({lit(dom_fqn(n))}, {lit(d)});" for n, d in DOMAINS],
              "", "-- 2. Draft every term, then approve it"]
     for t in TERMS:
-        name, domain, kind, synonyms, desc = t[:5]
-        payload = {"name": name, "domainName": domain, "itemKind": kind, "description": desc, "sourceType": "MANUAL"}
+        name, domain, kind, synonyms = t[:4]
+        payload = {"name": name, "domainName": domain, "itemKind": kind, "description": description(t, reps),
+                   "sourceType": "MANUAL"}
         if synonyms:
             payload["synonyms"] = synonyms
         if kind == "METRIC":
             payload["formula"] = t[5]
         lines.append(f"SELECT SYSTEM$DRAFT_ONTOLOGY_TERM({lit(json.dumps(payload, ensure_ascii=False))});")
-    lines += [f"SELECT SYSTEM$APPROVE_ONTOLOGY_TERM({lit(t[0])});" for t in TERMS]
+    lines += [f"SELECT SYSTEM$APPROVE_ONTOLOGY_TERM({lit(tref(t[0]))});" for t in TERMS]
     lines += ["", "-- 3. Relationships (direct ACTIVE)"]
-    lines += [f"SELECT SYSTEM$CREATE_ONTOLOGY_RELATIONSHIP({lit(s)}, {lit(t)}, {lit(typ)});" for s, t, typ in REL]
-    lines += ["", "-- 4. Representations (terms and metrics -> tables, views and columns)"]
-    lines += [f"SELECT SYSTEM$CREATE_ONTOLOGY_ASSOCIATION({lit(term)}, {lit(json.dumps(ref))}, 'DESCRIBES');"
-              for term, ref in REP + METRIC_REP]
+    lines += [f"SELECT SYSTEM$CREATE_ONTOLOGY_RELATIONSHIP({lit(tref(s))}, {lit(tref(t))}, {lit(typ)});"
+              for s, t, typ in REL]
+    lines += ["", "-- 4. Representations: semantic view members first, physical objects where no view covers them"]
+    lines += [f"SELECT SYSTEM$CREATE_ONTOLOGY_ASSOCIATION({lit(tref(term))}, {lit(json.dumps(ref))}, 'DESCRIBES');"
+              for term, ref in reps]
     return "\n".join(lines) + "\n"
 
 
 def refresh_sql():
     """Re-install: open an edit card per term (kind, description, formula) and approve it.
     Term IDs, edges and representations are kept."""
-    validate()
+    reps = validate()
     lines = []
     for t in TERMS:
-        patch = {"itemKind": t[2], "description": t[4], "editSourceType": "MANUAL"}
+        patch = {"itemKind": t[2], "description": description(t, reps), "editSourceType": "MANUAL"}
         if t[2] == "METRIC":
             patch["formula"] = t[5]
-        lines.append(f"SELECT SYSTEM$DRAFT_ONTOLOGY_TERM_UPDATE({lit(t[0])}, {lit(json.dumps(patch, ensure_ascii=False))});")
-        lines.append(f"SELECT SYSTEM$APPROVE_ONTOLOGY_TERM({lit(t[0])});")
+        lines.append(f"SELECT SYSTEM$DRAFT_ONTOLOGY_TERM_UPDATE({lit(tref(t[0]))}, "
+                     f"{lit(json.dumps(patch, ensure_ascii=False))});")
+        lines.append(f"SELECT SYSTEM$APPROVE_ONTOLOGY_TERM({lit(tref(t[0]))});")
     return "\n".join(lines) + "\n"
 
 
+# Old flat top-level domains (before D19) and the current tree, deepest first.
+DROP_FQNS = [D_CAT, D_COM, D_GEN] + [dom_fqn(n) for n, _ in DOMAINS] + [ROOT]
+
+
+def drop_sql():
+    """Empty and delete this demo's domains, resolved by FQN to IDs so other projects' domains are never touched.
+    Order per domain: representations, relationships, terms, then the domain (it must be empty)."""
+    fqns = ", ".join(lit(f) for f in DROP_FQNS)
+    return f"""EXECUTE IMMEDIATE $$
+DECLARE
+  c CURSOR FOR
+    SELECT d.value:domainId::STRING AS id, d.value:fqn::STRING AS fqn
+    FROM TABLE(FLATTEN(PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()):domains)) d
+    WHERE d.value:fqn::STRING IN ({fqns})
+    ORDER BY ARRAY_POSITION(d.value:fqn::VARIANT, ARRAY_CONSTRUCT({fqns}));
+  f STRING;
+  id STRING;
+  out_log ARRAY DEFAULT ARRAY_CONSTRUCT();
+  res STRING;
+BEGIN
+  FOR r IN c DO
+    id := r.id;
+    f := '{{"domainFilter":"' || id || '"}}';
+    res := (SELECT SYSTEM$DELETE_ALL_ONTOLOGY_ASSOCIATIONS(:f));
+    out_log := ARRAY_APPEND(out_log, r.fqn || ' representations: ' || LEFT(res, 200));
+    res := (SELECT SYSTEM$DELETE_ALL_ONTOLOGY_RELATIONSHIPS(:f));
+    out_log := ARRAY_APPEND(out_log, r.fqn || ' relationships: ' || LEFT(res, 200));
+    res := (SELECT SYSTEM$DELETE_ALL_ONTOLOGY_TERMS(:f));
+    out_log := ARRAY_APPEND(out_log, r.fqn || ' terms: ' || LEFT(res, 200));
+    res := (SELECT SYSTEM$DELETE_ONTOLOGY_DOMAIN(:id));
+    out_log := ARRAY_APPEND(out_log, r.fqn || ' domain: ' || res);
+  END FOR;
+  RETURN out_log;
+END;
+$$;
+"""
+
+
 def main():
-    validate()
+    reps = validate()
     kinds = {k: sum(1 for t in TERMS if t[2] == k) for k in ("ENTITY", "METRIC", "TERM", "POLICY")}
-    print(f"domains={len(DOMAINS)} terms={len(TERMS)} {kinds} relationships={len(REL)} "
-          f"representations={len(REP) + len(METRIC_REP)}")
+    sv = sum(1 for _, r in reps if r["refType"] == "SEMANTIC_VIEW")
+    print(f"domains=1+{len(DOMAINS)} terms={len(TERMS)} {kinds} relationships={len(REL)} "
+          f"representations={len(reps)} (semantic view {sv}, physical {len(reps) - sv})")
+    print("kept physical (no semantic view member covers them):")
+    for term, ref in FALLBACKS:
+        print(f"  {term}: {ref['refType']} {ref['fqn']}{'.' + ref['dimensionName'] if 'dimensionName' in ref else ''}")
 
 
 if __name__ == "__main__":

@@ -8,9 +8,13 @@
 #   02 load data (tables, COPY INTO, views, DTs)    06 start the web app (foreground; Ctrl-C stops it)
 #   03 semantic views and agents (baseline, BON, router demo)
 #
-# Usage: ./install.sh [--from NN] [--only NN] [--list]
+# Usage: ./install.sh [--from NN] [--only NN] [--list] [--rebuild-ontology]
 #   --from NN   resume at step NN        --list   show steps and what has completed
 #   --only NN   run just step NN
+#   --rebuild-ontology  step 04 first runs install/04c (deletes this demo's ontology domains, terms, edges
+#                       and representations; other domains are untouched), then the full 04a build
+# The Cortex Sense context ONTOLOGY_DEMO.CONTEXTS.games_ontology_ctx is built separately with CoCo
+# (sense/README.md); it is not plain SQL and its build is paid.
 # Connection: SNOWFLAKE_CONNECTION_NAME (default ONTOLOGY_DEMO_CONN in ~/.snowflake/connections.toml).
 # Progress is kept in .install_state; delete it to start over.
 # No data is generated: everything loads from data/*.parquet.
@@ -31,11 +35,12 @@ title() {  # bash 3.2 (macOS default) has no associative arrays
   esac
 }
 
-FROM=00; ONLY=""
+FROM=00; ONLY=""; REBUILD_ONTOLOGY=0
 while (($#)); do
   case "$1" in
     --from) FROM="$2"; shift 2 ;;
     --only) ONLY="$2"; shift 2 ;;
+    --rebuild-ontology) REBUILD_ONTOLOGY=1; shift ;;
     --list)
       for s in "${STEPS[@]}"; do
         mark=" "; grep -qx "DONE_$s=1" "$STATE" 2>/dev/null && mark="x"
@@ -74,15 +79,21 @@ run_step() {
   case "$s" in
     00) python3 scripts/generate_install_sql.py ;;
     04)
-      # The domain calls are not idempotent: build on a fresh account, otherwise refresh in place.
+      # The domain calls are not idempotent: build when the PlayStation Games root is missing, otherwise
+      # refresh in place. Other projects' domains in the account are ignored.
+      if ((REBUILD_ONTOLOGY)); then
+        echo "  --rebuild-ontology: deleting this demo's ontology (install/04c)"
+        sql_file install/04c-drop-ontology.sql
+      fi
       local domains
       domains="$(snow sql -c "$CONN" --enable-templating NONE --format json \
-        -q "SELECT PARSE_JSON(SYSTEM\$GET_ONTOLOGY_SUMMARY()):domainCount::INT AS N" | json_col N)"
+        -q "SELECT COUNT(*) AS N FROM TABLE(FLATTEN(PARSE_JSON(SYSTEM\$GET_ONTOLOGY_SUMMARY()):domains)) d
+            WHERE d.value:fqn::STRING = 'PlayStation Games'" | json_col N)"
       if [[ -z "$domains" || "$domains" == "0" ]]; then
-        echo "  no ontology domains yet; building"
+        echo "  no PlayStation Games domain yet; building"
         sql_file install/04a-build-ontology.sql
       else
-        echo "  $domains ontology domains exist; refreshing descriptions and formulas in place"
+        echo "  PlayStation Games domain exists; refreshing descriptions and formulas in place"
         sql_file install/04b-refresh-ontology.sql
       fi ;;
     05)

@@ -58,13 +58,20 @@ def expected_names(fixing_nodes: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _bare(name: str) -> str:
+    """Node name without its subdomain prefix: 'Genre Taxonomy.RPG' -> 'RPG'."""
+    return str(name).strip().rsplit(".", 1)[-1].strip()
+
+
 def contribution(question: dict, answer: dict, verdict: dict) -> dict:
     known = _known()
-    retrieved = {n["name"]: n for n in answer.get("ontology_retrieved") or []}
+    # Search results name nodes with their subdomain (Genre Taxonomy.RPG); the eval set uses bare names.
+    retrieved = {_bare(n["name"]): {**n, "name": _bare(n["name"])} for n in answer.get("ontology_retrieved") or []}
     applied = []
     for c in verdict.get("ontology_contributions") or []:
-        base = known.get(c["node"].lower(), {})
-        n = {**base, **{k: v for k, v in (retrieved.get(c["node"]) or {}).items() if v}} or {"name": c["node"]}
+        node = _bare(c["node"])
+        base = known.get(node.lower(), {})
+        n = {**base, **{k: v for k, v in (retrieved.get(node) or {}).items() if v}} or {"name": node}
         applied.append({"name": n["name"], "kind": n.get("kind", "TERM"), "label": kind_label(n["name"], n.get("kind", "")),
                         "how": c.get("how", ""), "formula": n.get("formula", ""), "definition": n.get("definition", ""),
                         "domain": n.get("domain", "")})
@@ -72,7 +79,7 @@ def contribution(question: dict, answer: dict, verdict: dict) -> dict:
 
     logic = {}
     for item in verdict.get("expected_logic") or []:
-        key = re.sub(r"\s*\(.*$", "", str(item.get("node", ""))).strip().lower()
+        key = _bare(re.sub(r"\s*\(.*$", "", str(item.get("node", "")))).lower()
         logic[key] = item
 
     expected = []

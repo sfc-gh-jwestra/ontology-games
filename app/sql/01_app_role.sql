@@ -28,11 +28,13 @@ GRANT USAGE ON ALL AGENTS IN SCHEMA ONTOLOGY_DEMO.AGENTS TO ROLE ONTOLOGY_APP_RO
 -- Business Ontology (account-level, per domain). READ = approved nodes, relationships, representations.
 -- Ontology search checks domain READ at query time; agent USAGE does not grant it.
 -- Domain grants are not shown by SHOW GRANTS (preview); verify by querying as the role.
-GRANT READ ON ONTOLOGY DOMAIN "Game Catalog" TO ROLE ONTOLOGY_APP_ROLE;
-GRANT READ ON ONTOLOGY DOMAIN "Game Commerce" TO ROLE ONTOLOGY_APP_ROLE;
-GRANT READ ON ONTOLOGY DOMAIN "Genre Taxonomy" TO ROLE ONTOLOGY_APP_ROLE;
+-- Domains are nested under the root PlayStation Games; name a subdomain as "Root"."Child".
+GRANT READ ON ONTOLOGY DOMAIN "PlayStation Games" TO ROLE ONTOLOGY_APP_ROLE;
+GRANT READ ON ONTOLOGY DOMAIN "PlayStation Games"."Game Catalog" TO ROLE ONTOLOGY_APP_ROLE;
+GRANT READ ON ONTOLOGY DOMAIN "PlayStation Games"."Game Commerce" TO ROLE ONTOLOGY_APP_ROLE;
+GRANT READ ON ONTOLOGY DOMAIN "PlayStation Games"."Genre Taxonomy" TO ROLE ONTOLOGY_APP_ROLE;
 -- Only if this role should also author/approve nodes (repeat per domain):
--- GRANT MODIFY ON ONTOLOGY DOMAIN "Game Catalog" TO ROLE ONTOLOGY_APP_ROLE;
+-- GRANT MODIFY ON ONTOLOGY DOMAIN "PlayStation Games"."Game Catalog" TO ROLE ONTOLOGY_APP_ROLE;
 
 -- Router demo CoWork profile (created in install/03). GAMING_PROFILE_USER inherits the data grants
 -- above and adds USAGE on the profile at all three levels (database, schema, agent).

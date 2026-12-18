@@ -275,7 +275,9 @@ def gen_04a():
     bon = load_module("build_ontology")
     return (header("04a-build-ontology", "scripts/build_ontology.py")
             + "-- First install only: the domain calls fail if the domains already exist.\n"
-              "-- install.sh runs this when SYSTEM$GET_ONTOLOGY_SUMMARY() shows no domains, otherwise 04b.\n\n"
+              "-- install.sh runs this when the PlayStation Games domain is missing, otherwise 04b.\n"
+              "-- Terms are referenced by FQN (PlayStation Games.<domain>.<term>): bare names collide with\n"
+              "-- other domains in the account. Representations point at the semantic views first.\n\n"
             + bon.build_sql())
 
 
@@ -287,11 +289,22 @@ def gen_04b():
             + bon.refresh_sql())
 
 
+def gen_04c():
+    bon = load_module("build_ontology")
+    return (header("04c-drop-ontology", "scripts/build_ontology.py")
+            + "-- Teardown, run only by ./install.sh --rebuild-ontology. Irreversible: deletes the\n"
+              "-- representations, relationships and terms of this demo's domains, then the domains\n"
+              "-- (children before the PlayStation Games root; also the pre-D19 flat domains). Domains are\n"
+              "-- matched by exact FQN, so other projects' domains are never touched. Returns a log.\n\n"
+            + bon.drop_sql())
+
+
 GENERATED = {
     "02-load-data.sql": gen_02,
     "03-deploy-sv-and-agents.sql": gen_03,
     "04a-build-ontology.sql": gen_04a,
     "04b-refresh-ontology.sql": gen_04b,
+    "04c-drop-ontology.sql": gen_04c,
 }
 
 

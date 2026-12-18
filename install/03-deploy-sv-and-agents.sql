@@ -59,6 +59,11 @@ tables:
   - name: STATUS
     expr: STATUS
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "DELISTED"
+    - "RELEASED"
+    - "REMASTERED"
+    is_enum: true
     access_modifier: public_access
   metrics:
   - name: GAME_COUNT
@@ -80,6 +85,14 @@ tables:
   - name: RELATIONSHIP_TYPE
     expr: RELATIONSHIP_TYPE
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "original"
+    - "prequel"
+    - "remake"
+    - "sequel"
+    - "spinoff"
+    - "spiritual_successor"
+    is_enum: true
     access_modifier: public_access
 - name: AGE_RATINGS
   description: Age rating values per rating system (ESRB, PEGI and so on).
@@ -209,6 +222,20 @@ tables:
   - name: MODE_NAME
     expr: MODE_NAME
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "co-op"
+    - "competitive"
+    - "local_coop"
+    - "local_multiplayer"
+    - "online_co_op"
+    - "online_multiplayer"
+    - "online_racing"
+    - "online_versus"
+    - "pvp"
+    - "single_player"
+    - "split_screen"
+    - "sport_mode"
+    is_enum: true
     access_modifier: public_access
   - name: ONLINE_REQUIRED
     expr: ONLINE_REQUIRED
@@ -607,6 +634,29 @@ tables:
     expr: MAX_PLAYER_COUNT
     data_type: NUMBER(38,0)
     access_modifier: public_access
+- name: POINT_OF_VIEW
+  synonyms:
+  - perspective lookup
+  - POV label
+  description: 'Lookup of game point-of-view codes and labels. NULL POV on a game means not recorded.'
+  base_table:
+    database: ONTOLOGY_DEMO
+    schema: GAME_CATALOG
+    table: POINT_OF_VIEW
+  primary_key:
+    columns:
+    - POV_CODE
+  dimensions:
+  - name: POV_CODE
+    expr: POV_CODE
+    data_type: VARCHAR(16777216)
+    description: 'Point-of-view code stored in GAMES.POV.'
+    access_modifier: public_access
+  - name: POV_LABEL
+    expr: POV_LABEL
+    data_type: VARCHAR(16777216)
+    description: 'Readable point-of-view label.'
+    access_modifier: public_access
 relationships:
 - name: FRANCHISE_GAME
   left_table: GAME_FRANCHISES
@@ -716,6 +766,31 @@ relationships:
   relationship_columns:
   - left_column: GAME_ID
     right_column: GAME_ID
+- name: GAME_POINT_OF_VIEW
+  left_table: GAMES
+  right_table: POINT_OF_VIEW
+  relationship_columns:
+  - left_column: POV
+    right_column: POV_CODE
+verified_queries:
+- name: POV_CODE_TO_LABEL
+  question: What does POV code 3P mean?
+  sql: |
+    SELECT pov_code, pov_label FROM point_of_view WHERE pov_code = '3P'
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: GAMES_BY_POV_LABEL
+  question: How many catalog games are first person vs third person?
+  sql: |
+    SELECT p.pov_label, COUNT(g.game_id) AS games
+    FROM games AS g
+    JOIN point_of_view AS p ON g.pov = p.pov_code
+    GROUP BY p.pov_label
+    ORDER BY games DESC
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
 
 $$);
 
@@ -747,6 +822,12 @@ tables:
   - name: MATCH_STATUS
     expr: MATCH_STATUS
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "FULL"
+    - "NONE"
+    - "PARTIAL"
+    - "UNEVALUABLE"
+    is_enum: true
     access_modifier: public_access
   metrics:
   - name: CLASSIFIED_GAME_COUNT
@@ -1381,6 +1462,10 @@ tables:
   - name: STATUS
     expr: STATUS
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "DELISTED"
+    - "LIVE"
+    is_enum: true
     access_modifier: public_access
   metrics:
   - name: PRODUCT_COUNT
@@ -1498,10 +1583,18 @@ tables:
   - name: EXCLUSIVITY_TYPE
     expr: EXCLUSIVITY_TYPE
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "PERMANENT"
+    - "TIMED_EXPIRED"
+    is_enum: true
     access_modifier: public_access
   - name: IS_EXCLUSIVE
     expr: IS_EXCLUSIVE
     data_type: VARCHAR(1)
+    sample_values:
+    - "N"
+    - "Y"
+    is_enum: true
     access_modifier: public_access
   metrics:
   - name: GAME_PLATFORM_COUNT
@@ -1620,6 +1713,12 @@ tables:
   - name: PLATFORM_CODE
     expr: PLATFORM_CODE
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "PS2"
+    - "PS3"
+    - "PS4"
+    - "PS5"
+    is_enum: true
     access_modifier: public_access
   - name: TITLE_CODE
     expr: TITLE_CODE
@@ -1827,6 +1926,75 @@ tables:
   - name: SUMMARY_TOTAL_PLATFORM
     expr: SUM(platform_revenue_summary.PLATFORM_REVENUE)
     access_modifier: public_access
+- name: ACCOUNT_STATUS
+  synonyms:
+  - account state
+  - customer status lookup
+  description: 'Lookup of customer account status codes and labels.'
+  base_table:
+    database: ONTOLOGY_DEMO
+    schema: GAME_SALES
+    table: ACCOUNT_STATUS
+  primary_key:
+    columns:
+    - STATUS_CODE
+  dimensions:
+  - name: STATUS_CODE
+    expr: STATUS_CODE
+    data_type: VARCHAR(1)
+    description: 'Account status code stored in CUSTOMER_ACCOUNTS.STATUS.'
+    access_modifier: public_access
+  - name: STATUS_LABEL
+    expr: STATUS_LABEL
+    data_type: VARCHAR(16777216)
+    description: 'Readable account status label.'
+    access_modifier: public_access
+- name: SIE_REGION
+  synonyms:
+  - customer region lookup
+  - SIE region name
+  description: 'Lookup of SIE regional-entity codes used on customer accounts.'
+  base_table:
+    database: ONTOLOGY_DEMO
+    schema: GAME_SALES
+    table: SIE_REGION
+  primary_key:
+    columns:
+    - REGION_CODE
+  dimensions:
+  - name: REGION_CODE
+    expr: REGION_CODE
+    data_type: VARCHAR(16777216)
+    description: 'SIE regional-entity code stored in CUSTOMER_ACCOUNTS.REGION.'
+    access_modifier: public_access
+  - name: REGION_NAME
+    expr: REGION_NAME
+    data_type: VARCHAR(16777216)
+    description: 'Region name for the SIE code.'
+    access_modifier: public_access
+- name: SALES_REGION
+  synonyms:
+  - hardware sales region lookup
+  - sales region name
+  description: 'Lookup of sales region codes used on hardware sales.'
+  base_table:
+    database: ONTOLOGY_DEMO
+    schema: GAME_SALES
+    table: SALES_REGION
+  primary_key:
+    columns:
+    - REGION_CODE
+  dimensions:
+  - name: REGION_CODE
+    expr: REGION_CODE
+    data_type: VARCHAR(16777216)
+    description: 'Sales region code stored in HARDWARE_SALES_TRANSACTIONS.REGION.'
+    access_modifier: public_access
+  - name: REGION_NAME
+    expr: REGION_NAME
+    data_type: VARCHAR(16777216)
+    description: 'Region name for the sales region code.'
+    access_modifier: public_access
 relationships:
 - name: PRODUCT_TITLE
   left_table: DIGITAL_PRODUCTS
@@ -1936,6 +2104,82 @@ relationships:
   relationship_columns:
   - left_column: PLATFORM_ID
     right_column: PLATFORM_ID
+- name: CUSTOMER_ACCOUNT_STATUS
+  left_table: CUSTOMERS
+  right_table: ACCOUNT_STATUS
+  relationship_columns:
+  - left_column: STATUS
+    right_column: STATUS_CODE
+- name: CUSTOMER_SIE_REGION
+  left_table: CUSTOMERS
+  right_table: SIE_REGION
+  relationship_columns:
+  - left_column: REGION
+    right_column: REGION_CODE
+- name: HW_SALES_REGION
+  left_table: HARDWARE_SALES
+  right_table: SALES_REGION
+  relationship_columns:
+  - left_column: REGION
+    right_column: REGION_CODE
+verified_queries:
+- name: ACCOUNT_STATUS_CODE_TO_LABEL
+  question: What does account status code S mean?
+  sql: |
+    SELECT status_code, status_label FROM account_status WHERE status_code = 'S'
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: ACCOUNT_STATUS_LABEL_TO_CODE
+  question: Which account status code means closed?
+  sql: |
+    SELECT status_code FROM account_status WHERE status_label = 'Closed'
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: SIE_REGION_LABEL_TO_CODE
+  question: Which SIE region code is Japan?
+  sql: |
+    SELECT region_code FROM sie_region WHERE region_name = 'Japan'
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: SIE_REGION_LIST
+  question: List the SIE region codes with their region names.
+  sql: |
+    SELECT region_code, region_name FROM sie_region ORDER BY region_code
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: CUSTOMERS_BY_SIE_REGION_NAME
+  question: How many customers are there per SIE region name?
+  sql: |
+    SELECT r.region_name, COUNT(c.customer_id) AS customers
+    FROM customers AS c
+    JOIN sie_region AS r ON c.region = r.region_code
+    GROUP BY r.region_name
+    ORDER BY customers DESC
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: SALES_REGION_CODE_TO_LABEL
+  question: What does sales region code LATAM stand for?
+  sql: |
+    SELECT region_code, region_name FROM sales_region WHERE region_code = 'LATAM'
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: HW_SALES_BY_SALES_REGION_NAME
+  question: How many hardware sales are there per sales region name?
+  sql: |
+    SELECT r.region_name, COUNT(*) AS hardware_sales
+    FROM hardware_sales AS h
+    JOIN sales_region AS r ON h.region = r.region_code
+    GROUP BY r.region_name
+    ORDER BY hardware_sales DESC
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
 
 $$);
 

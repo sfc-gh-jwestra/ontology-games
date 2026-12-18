@@ -42,6 +42,11 @@ tables:
   - name: STATUS
     expr: STATUS
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "DELISTED"
+    - "RELEASED"
+    - "REMASTERED"
+    is_enum: true
     access_modifier: public_access
   metrics:
   - name: GAME_COUNT
@@ -63,6 +68,14 @@ tables:
   - name: RELATIONSHIP_TYPE
     expr: RELATIONSHIP_TYPE
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "original"
+    - "prequel"
+    - "remake"
+    - "sequel"
+    - "spinoff"
+    - "spiritual_successor"
+    is_enum: true
     access_modifier: public_access
 - name: AGE_RATINGS
   description: Age rating values per rating system (ESRB, PEGI and so on).
@@ -192,6 +205,20 @@ tables:
   - name: MODE_NAME
     expr: MODE_NAME
     data_type: VARCHAR(16777216)
+    sample_values:
+    - "co-op"
+    - "competitive"
+    - "local_coop"
+    - "local_multiplayer"
+    - "online_co_op"
+    - "online_multiplayer"
+    - "online_racing"
+    - "online_versus"
+    - "pvp"
+    - "single_player"
+    - "split_screen"
+    - "sport_mode"
+    is_enum: true
     access_modifier: public_access
   - name: ONLINE_REQUIRED
     expr: ONLINE_REQUIRED
@@ -590,6 +617,29 @@ tables:
     expr: MAX_PLAYER_COUNT
     data_type: NUMBER(38,0)
     access_modifier: public_access
+- name: POINT_OF_VIEW
+  synonyms:
+  - perspective lookup
+  - POV label
+  description: 'Lookup of game point-of-view codes and labels. NULL POV on a game means not recorded.'
+  base_table:
+    database: ONTOLOGY_DEMO
+    schema: GAME_CATALOG
+    table: POINT_OF_VIEW
+  primary_key:
+    columns:
+    - POV_CODE
+  dimensions:
+  - name: POV_CODE
+    expr: POV_CODE
+    data_type: VARCHAR(16777216)
+    description: 'Point-of-view code stored in GAMES.POV.'
+    access_modifier: public_access
+  - name: POV_LABEL
+    expr: POV_LABEL
+    data_type: VARCHAR(16777216)
+    description: 'Readable point-of-view label.'
+    access_modifier: public_access
 relationships:
 - name: FRANCHISE_GAME
   left_table: GAME_FRANCHISES
@@ -699,3 +749,28 @@ relationships:
   relationship_columns:
   - left_column: GAME_ID
     right_column: GAME_ID
+- name: GAME_POINT_OF_VIEW
+  left_table: GAMES
+  right_table: POINT_OF_VIEW
+  relationship_columns:
+  - left_column: POV
+    right_column: POV_CODE
+verified_queries:
+- name: POV_CODE_TO_LABEL
+  question: What does POV code 3P mean?
+  sql: |
+    SELECT pov_code, pov_label FROM point_of_view WHERE pov_code = '3P'
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false
+- name: GAMES_BY_POV_LABEL
+  question: How many catalog games are first person vs third person?
+  sql: |
+    SELECT p.pov_label, COUNT(g.game_id) AS games
+    FROM games AS g
+    JOIN point_of_view AS p ON g.pov = p.pov_code
+    GROUP BY p.pov_label
+    ORDER BY games DESC
+  verified_by: ontology-games
+  verified_at: 1797614529
+  use_as_onboarding_question: false

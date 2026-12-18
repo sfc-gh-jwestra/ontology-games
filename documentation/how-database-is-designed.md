@@ -25,6 +25,21 @@ The semantic views follow the same split. `SV_GAME_CATALOG`, `SV_GENRE_TAXONOMY`
 
 The ways the two systems disagree (overloaded tables, renamed entities, imperfect keys, divergent codes, overloaded column names, genre roll-ups) are catalogued in [README_ontology_games_challenges.md](ontology/README_ontology_games_challenges.md).
 
+## Code lookup tables
+
+Four code columns store only codes. Each has a small lookup table in the same schema, created and filled by install step 02, so an agent can find a code's label (and a label's code) at runtime instead of reading it from an ontology description:
+
+| Code column | Lookup table | Columns | Semantic view relationship |
+|---|---|---|---|
+| `GAME_SALES.CUSTOMER_ACCOUNTS.STATUS` | `GAME_SALES.ACCOUNT_STATUS` | `STATUS_CODE`, `STATUS_LABEL`, `STATUS_DESCRIPTION` | `SV_GAME_COMMERCE` `CUSTOMER_ACCOUNT_STATUS` |
+| `GAME_SALES.CUSTOMER_ACCOUNTS.REGION` | `GAME_SALES.SIE_REGION` | `REGION_CODE`, `REGION_NAME` | `SV_GAME_COMMERCE` `CUSTOMER_SIE_REGION` |
+| `GAME_SALES.HARDWARE_SALES_TRANSACTIONS.REGION` | `GAME_SALES.SALES_REGION` | `REGION_CODE`, `REGION_NAME` | `SV_GAME_COMMERCE` `HW_SALES_REGION` |
+| `GAME_CATALOG.GAMES.POV` | `GAME_CATALOG.POINT_OF_VIEW` | `POV_CODE`, `POV_LABEL` | `SV_GAME_CATALOG` `GAME_POINT_OF_VIEW` |
+
+The SIE and sales region tables are deliberately separate: no column maps an SIE code to a sales region code. That equivalence lives only in the Business Ontology. Each domain view also has verified queries that go from code to label, from label to code, and join through the lookup.
+
+Valid values for a code are found one of two ways. A code with a lookup or reference table (these four, plus `REVENUE_TYPES`, `MONETIZATION_TYPES`, `PLATFORMS` and `GENRE_RULES`) is looked up by SQL against that table, so its semantic view dimensions carry no `sample_values`. A code column with no lookup table carries its complete value list as `sample_values` with `is_enum: true`: `GAMES.STATUS`, `GAME_FRANCHISES.RELATIONSHIP_TYPE`, `GAME_MODES.MODE_NAME`, Sales `GAME_PLATFORMS.IS_EXCLUSIVE` and `EXCLUSIVITY_TYPE`, `DIGITAL_PRODUCTS.STATUS`, `TITLE_CODE_XREF.PLATFORM_CODE` and `GAME_GENRE_CLASSIFICATION.MATCH_STATUS`.
+
 ## Duplicated data
 
 Because each system keeps its own copy of the reference data, several tables exist in both schemas with the same rows but different keys or columns:

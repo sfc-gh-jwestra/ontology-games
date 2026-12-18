@@ -1,0 +1,12 @@
+create or replace TABLE ONTOLOGY_DEMO.GAME_SALES.SIE_REGION (
+	REGION_CODE VARCHAR(16777216) NOT NULL,
+	REGION_NAME VARCHAR(16777216) NOT NULL,
+	primary key (REGION_CODE)
+)COMMENT='Lookup of SIE regional-entity codes used in CUSTOMER_ACCOUNTS.REGION.'
+;
+INSERT INTO ONTOLOGY_DEMO.GAME_SALES.SIE_REGION (REGION_CODE, REGION_NAME) VALUES
+	('SIEA', 'North America'),
+	('SIEE', 'Europe'),
+	('SIEJ', 'Japan'),
+	('SIEAP', 'Asia-Pacific'),
+	('SIELA', 'Latin America');

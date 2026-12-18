@@ -128,6 +128,22 @@ def test_judge_keeps_only_retrieved_nodes():
                                                          {"node": "Genre Revenue (METRIC)", "how": "dup"},
                                                          {"node": "Made Up Node", "how": "x"}]}, o)
     assert v["ontology_contributions"] == [{"node": "Genre Revenue", "how": "summed"}]
+    # Search results name nodes with their subdomain prefix.
+    p = {"ontology_retrieved": [{"name": "Genre Taxonomy.RPG", "kind": "TERM"}]}
+    v = judge.keep_retrieved({"ontology_contributions": [{"node": "RPG", "how": "member list"}]}, p)
+    assert v["ontology_contributions"] == [{"node": "RPG", "how": "member list"}]
+
+
+def test_ontology_trace_prefixed_names():
+    import ontology_trace
+    t = ontology_trace.contribution(
+        {"fixing_nodes": "RPG term; Genre Roll-up Rule; Engine"},
+        {"ontology_retrieved": [{"name": "Genre Taxonomy.RPG", "kind": "TERM"},
+                                {"name": "Genre Taxonomy.Genre Roll-up Rule", "kind": "POLICY"}]},
+        {"ontology_contributions": [{"node": "RPG", "how": "member list"}]})
+    status = {e["name"]: e["status"] for e in t["expected"]}
+    assert status == {"RPG": "applied", "Genre Roll-up Rule": "retrieved", "Engine": "missed"}
+    assert t["applied"][0]["name"] == "RPG" and t["coverage"]["retrieved"] == 1
 
 
 def test_ontology_trace():

@@ -1,0 +1,26 @@
+business_domain: GAMES_ONTOLOGY_CTX
+managing_domain_id: "153704399365"
+status: active
+warehouse: COMPUTE_WH
+
+sources:
+  - name: semantic_views
+    type: snowflake_content
+    enabled: true
+    rules:
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.GAME_CATALOG.SV_GAME_CATALOG
+        user_prompt: "Domain + SVs"
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.GAME_CATALOG.SV_GENRE_TAXONOMY
+        user_prompt: "Domain + SVs"
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.GAME_SALES.SV_GAME_COMMERCE
+        user_prompt: "Domain + SVs"
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.GAME_CATALOG.SV_GAMING_CROSS_DOMAIN
+        user_prompt: "Domain + SVs"
+  - name: query_history
+    type: snowflake_metadata
+    enabled: false
+    rules: []

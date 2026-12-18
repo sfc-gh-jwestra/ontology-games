@@ -114,14 +114,20 @@ def parse_verdict(raw) -> dict:
     return v
 
 
+def bare(name: str) -> str:
+    """Node name without its subdomain prefix: 'Genre Taxonomy.RPG' -> 'RPG'."""
+    return str(name).strip().rsplit(".", 1)[-1].strip()
+
+
 def keep_retrieved(v: dict, ontology: dict) -> dict:
-    """Drop judge contributions naming nodes the ontology agent never retrieved; use the exact node name."""
-    names = {n["name"].lower(): n["name"] for n in ontology.get("ontology_retrieved") or []}
+    """Drop judge contributions naming nodes the ontology agent never retrieved; use the exact node name.
+    Retrieved names carry the subdomain prefix (Genre Taxonomy.RPG); match on the bare name."""
+    names = {bare(n["name"]).lower(): bare(n["name"]) for n in ontology.get("ontology_retrieved") or []}
     out, seen = [], set()
     for c in v.get("ontology_contributions") or []:
         # The judge sometimes echoes the kind from the list: "RPG (TERM)".
-        key = re.sub(r"\s*\((ENTITY|METRIC|TERM|POLICY|DIMENSION)\)\s*$", "", str(c.get("node", "")).strip(), flags=re.I).lower()
-        name = names.get(key)
+        key = re.sub(r"\s*\((ENTITY|METRIC|TERM|POLICY|DIMENSION)\)\s*$", "", str(c.get("node", "")).strip(), flags=re.I)
+        name = names.get(bare(key).lower())
         if name and name not in seen:
             seen.add(name)
             out.append({"node": name, "how": c.get("how", "")})
