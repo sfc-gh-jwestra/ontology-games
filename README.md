@@ -213,4 +213,3 @@ Edit the sources (`sql/`, `semantic_views/`, `agents/`, `scripts/build_ontology.
 - [how-to-demo-optional-cowork_profiles.md](documentation/how-to-demo-optional-cowork_profiles.md): the optional router agent and its domain agents
 - [how-database-is-designed.md](documentation/how-database-is-designed.md): the `ONTOLOGY_DEMO` schemas and the objects in each
 - [app/README.md](app/README.md): the compare web app (Recorded and Live modes, graded judge)
-- [limitedaccess-links.md](documentation/limitedaccess-links.md): private preview docs used here: [Business Ontology](https://docs.snowflake.com/en/LIMITEDACCESS/snowflake-horizon/business-ontology), [Composable semantic views](https://docs.snowflake.com/en/LIMITEDACCESS/composable-semantic-views), and the agent router references
