@@ -57,12 +57,12 @@ uvicorn automatically.
 | `backend/setup_info.py` | Setup tab content from `semantic_views/`, `agents/`, `scripts/build_ontology.py` and the challenges README |
 | `backend/dev_mock.py` | Offline preview with fake Live agents and judge (no Snowflake) |
 | `frontend/` | Vite + React UI (`App.tsx` tabs; `components/SetupView`, `CompareView`, `AnalysisView`, `common`) |
-| `sql/01_app_role.sql` | `ONTOLOGY_APP_ROLE` and its grants (install step 05) |
+| `sql/01_app_role.sql` | `ONTOLOGY_APP_ROLE` and its grants (install step 07) |
 | `dev.sh` | Creates `.venv`, starts uvicorn (:8080, reload) and Vite (:5173, HMR) |
 
 ## Setup (once)
 
-1. Run `sql/01_app_role.sql` as ACCOUNTADMIN (install step 05 does this). The role needs
+1. Run `sql/01_app_role.sql` as ACCOUNTADMIN (install step 07 does this). The role needs
    `READ ON ONTOLOGY DOMAIN` for each of the three domains. Without it, the BON agent's ontology search
    returns nothing.
 2. Optional: `cp backend/.env.example backend/.env` to change the connection, role or warehouse.

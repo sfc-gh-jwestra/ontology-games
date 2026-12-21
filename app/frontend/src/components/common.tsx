@@ -78,7 +78,7 @@ function StepRow({ step, index, applied }: { step: Step; index: number; applied:
 /** How the agent answered: tool calls, SQL, tokens, and the judge's reason. */
 export function AgentTrace({ answer, openReason = false }: { answer: Answer; openReason?: boolean }) {
   const [open, setOpen] = useState(false);
-  const searched = (answer.tool_counts.business_ontology ?? 0) > 0;
+  const searched = (answer.tool_counts.business_ontology ?? 0) + (answer.tool_counts.games_ontology_ctx ?? 0) > 0;
   return (
     <div className="trace">
       {(answer.ontology_trace || searched) && <OntologyContribution trace={answer.ontology_trace} usedSearch={searched} />}
@@ -141,7 +141,9 @@ export function OntologyContribution({ trace, usedSearch }: { trace?: OntologyTr
       <ul className="onto-applied">
         {trace.applied.map((n) => (
           <li key={n.name}>
-            <span className={`kind kind-${n.label.toLowerCase()}`}>{n.label}</span> <b>{n.name}</b>: {n.how}
+            <span className={`kind kind-${n.label.toLowerCase()}`}>{n.label}</span> <b>{n.name}</b>
+            {n.governed === false && <span className="muted small"> (inferred by Cortex Sense)</span>}
+            {n.read_full && <span className="muted small"> (read in full)</span>}: {n.how}
             {(n.formula || n.definition) && (
               <details>
                 <summary className="muted small">Definition{n.formula ? " and formula" : ""}</summary>

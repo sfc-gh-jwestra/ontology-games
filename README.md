@@ -2,12 +2,13 @@
 
 > **Disclaimer.** This demo uses game data publicly sourced from the web, so it may contain inaccuracies when compared with real data. All revenue and sales data is fictional and synthetically generated, based on how games have historically earned revenue. Sony was chosen because of the popularity of its platform. Microsoft (Xbox), Nintendo, or a completely fictional game and console provider would serve the demonstration equally well.
 
-This is a Snowflake Business Ontology demo on two deliberately complex game-business systems, a game catalog and a sales system. It compares two Cortex Agents on the same 13 eval questions (11 that show the ontology's uplift, plus 2 controls): a baseline agent that only has a semantic view, and an agent that has access to the semantic view, but also searches Business Ontology to answer. The ontology resolves the complexity: different names for the same thing, imperfect keys, a code crosswalk, divergent codes, overloaded columns and genre roll-ups.
+This is a Snowflake Business Ontology demo on two deliberately complex game-business systems, a game catalog and a sales system. It compares two Cortex Agents on the same 13 eval questions (11 that show the ontology's uplift, plus 2 controls): a baseline agent that only has a semantic view, and an agent that retrieves from a Cortex Sense context built over the semantic views and bound to the Business Ontology. The ontology resolves the complexity: different names for the same thing, imperfect keys, a code crosswalk, divergent codes, overloaded columns and genre roll-ups.
 
-> **Plan for Business Ontology indexing time.** After the install builds the ontology (step 04), Business Ontology search can take **several hours** to index the new terms. Until it finishes, the ontology agent can't find its definitions, so it answers like the baseline, and evals and Live comparisons understate the uplift. The rest of the install doesn't wait for it. If you install with CoCo, you can stop and later say "resume the ontology-games install" to pick up where it left off and re-check the index. See [Install, step by step](#install-step-by-step).
+> **Plan for build time: Cortex Sense and Business Ontology.** After the ontology is built (step 04), two background jobs each take **a few hours**: the Cortex Sense context build (step 05, started with CoCo) and Business Ontology search indexing. Until both finish, the ontology agent can't find its definitions, so it answers like the baseline, and evals and Live comparisons understate the uplift. Recorded mode works right away. If you install with CoCo, you can stop and later say "resume the ontology-games install" to pick up where it left off and re-check both. See [Install, step by step](#install-step-by-step).
 
-- **Data:** loaded from the Parquet files in `data/`. **Nothing is generated.**
-- **Database:** `ONTOLOGY_DEMO`. Data and semantic views live in `GAME_CATALOG` and `GAME_SALES`; the agents live in `AGENTS`.
+- **Data:** 47 tables. 43 load from the Parquet files in `data/`. 4 small code lookup tables are created and populated by `INSERT ... VALUES` in their DDL (`sql/<SCHEMA>/tables/`): `GAME_CATALOG.POINT_OF_VIEW`, `GAME_SALES.ACCOUNT_STATUS`, `GAME_SALES.SALES_REGION` and `GAME_SALES.SIE_REGION`. Views and dynamic tables derive from those tables.
+- **Cortex Sense context:** `ONTOLOGY_DEMO.CONTEXTS.games_ontology_ctx` (scope in `sense/games_ontology_ctx.scope.yaml`): the four semantic views, bound to the `PlayStation Games` ontology domain. `GAMING_BON_AGENT` retrieves from it.
+- **Database:** `ONTOLOGY_DEMO`. Data and semantic views live in `GAME_CATALOG` and `GAME_SALES`; the agents live in `AGENTS`; the Cortex Sense context lives in `CONTEXTS`.
 - **Semantic views:** one per system, split by ontology domain, plus one composed view that both demo agents use:
 
   | Semantic view | Covers |
@@ -20,7 +21,7 @@ This is a Snowflake Business Ontology demo on two deliberately complex game-busi
 
 ## Prerequisites
 
-- A Snowflake account with Business Ontology and Cortex Agents enabled, and the `ACCOUNTADMIN` role.
+- A Snowflake account with Business Ontology, Cortex Sense and Cortex Agents enabled, and the `ACCOUNTADMIN` role. The Cortex Sense build also needs a role with the `SNOWFLAKE.CORTEX_SENSE_BUILDER` database role (only `ACCOUNTADMIN` can grant it).
 - [Snowflake CLI](https://docs.snowflake.com/en/developer-guide/snowflake-cli/index) (`snow`) with a connection in `~/.snowflake/connections.toml`:
 
   ```toml
@@ -34,11 +35,34 @@ This is a Snowflake Business Ontology demo on two deliberately complex game-busi
   ```
 
   To use a connection with a different name, set `SNOWFLAKE_CONNECTION_NAME=<name>` before running the install. The web app's Live mode reads the same variable.
-- A `COMPUTE_WH` warehouse. The dynamic tables, agents and semantic views use it.
+- A `COMPUTE_WH` warehouse. The dynamic tables, agents, semantic views and the Cortex Sense build use it.
+- [Cortex Code](https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code) to build the Cortex Sense context (step 05). It isn't plain SQL, so `install.sh` doesn't run it, and the build uses credits.
 - Python 3 with `pyyaml` (`pip install pyyaml`).
 - For the web app only: Node.js. `app/dev.sh` installs the backend packages into `app/.venv`.
 
-## Easy button: install with CoCo
+## Layout
+
+| Path | Contents |
+|---|---|
+| `agents/` | `GAMING_BASELINE_AGENT.yaml`, `GAMING_BON_AGENT.yaml` |
+| `agents/cowork_profiles/` | Optional router demo: `GAMING_PROFILE` (CoWork profile) plus catalog, genre and sales agents |
+| `app/` | Local web app comparing the two agents (Recorded and Live, graded LLM judge) |
+| `data/<SCHEMA>/*.parquet` | Table data for `GAME_CATALOG` and `GAME_SALES` |
+| `documentation/` | Design docs, ontology phases, eval set |
+| `evaluations/results/` | Batch eval runs (`<run_id>.json`/`.md`; `latest.json` feeds Recorded mode) |
+| `install.sh` | Install runner (steps 00-08) |
+| `install/` | Install SQL: `01-setup-db.sql` is hand-written; the rest is generated by step 00 |
+| `scripts/agent_routing_check.sql` | Routing check for the optional router demo |
+| `scripts/batch_eval.py` | Graded eval of both agents over all questions (writes `evaluations/results/`) |
+| `scripts/build_ontology.py` | Business Ontology content: domains, terms, relationships, representations |
+| `scripts/generate_install_sql.py` | Writes `install/02`, `03`, `04-*` and `06` from the sources below |
+| `semantic_views/` | `SV_GAME_CATALOG`, `SV_GENRE_TAXONOMY`, `SV_GAME_COMMERCE`, `SV_GAMING_CROSS_DOMAIN` (`.yaml`; line 1 names the target schema) |
+| `sense/` | Cortex Sense context scope, `games_ontology_ctx.scope.yaml` (used in step 05) |
+| `sql/<SCHEMA>/<type>/*.sql` | Object DDL: tables (lookup tables include their values), views, functions, procedures, dynamic tables |
+
+Edit the sources (`sql/`, `semantic_views/`, `agents/`, `scripts/build_ontology.py`), not the generated files under `install/`. Step 00 regenerates them. Lookup values live in the `INSERT` of each lookup table's DDL in `sql/<SCHEMA>/tables/`.
+
+## Install, Easy button with CoCo
 
 Open this folder in [Cortex Code](https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code) and paste:
 
@@ -46,21 +70,26 @@ Open this folder in [Cortex Code](https://docs.snowflake.com/en/user-guide/corte
 Install the ontology-games demo in this repo into my Snowflake account, using the
 connection ONTOLOGY_DEMO_CONN.
 
-First, create a plan; don't run anything yet. Read README.md, install.sh and install/,
-check that the connection works and uses a role that can do this install (ACCOUNTADMIN),
-then plan each install step (00 to 06) with what it will create. Stop and let me review
+First, create a plan; don't run anything yet. Read README.md, install.sh, install/ and
+sense/, check that the connection works and uses a role that can do this install
+(ACCOUNTADMIN, with SNOWFLAKE.CORTEX_SENSE_BUILDER for the Sense build), then plan each
+install step (00 to 08) with what it will create. Stop and let me review
 the plan.
 
 When I build the plan, run the install with install.sh one step at a time, and tell me
-after each step what was created. Record progress in project memory. After step 04, check
-whether Business Ontology search returns "Game Revenue"; if not, tell me it is still
-indexing. Run step 06 in a background terminal and finish with the compare app open at
-http://localhost:5173.
+after each step what was created. Record progress in project memory. Step 05 fills the
+"PlayStation Games" domain id into sense/games_ontology_ctx.scope.yaml and stops if the
+Cortex Sense context doesn't exist yet. If it stops, build the context
+ONTOLOGY_DEMO.CONTEXTS.games_ontology_ctx (exact lowercase name) from that scope file and
+start its build. Don't wait for it: run install.sh --from 05 once the context
+object exists. Check whether Business Ontology search returns "Game Revenue" and report
+the Sense build status; if either isn't ready, tell me. Run step 08 in a background
+terminal and finish with the compare app open at http://localhost:5173.
 ```
 
 CoCo creates the plan first, so you can see every object it will create before anything runs. Clicking **Build** on the plan starts the install. Because CoCo records progress in its project memory, you can stop at any point and say "resume the ontology-games install" later.
 
-Business Ontology indexing after step 04 can take **hours**. If CoCo reports that search doesn't return "Game Revenue" yet, let it finish the remaining steps, then come back later and ask CoCo to resume. It re-checks the index and tells you when the ontology agent is ready for evals and Live comparisons.
+The Cortex Sense build and Business Ontology indexing after step 04 each take **a few hours**. If CoCo reports that either isn't ready, let it finish the remaining steps, then come back later and ask CoCo to resume. It re-checks the Sense build and the ontology index and tells you when the ontology agent is ready for evals and Live comparisons.
 
 ## Install, step by step
 
@@ -73,27 +102,33 @@ bash install.sh --from 03  # resume at a step
 bash install.sh --only 04  # run one step
 ```
 
-| Step | What it does | File or command |
+| Step | What | File |
 |---|---|---|
-| 00 | Regenerates the install SQL from its sources | `python3 scripts/generate_install_sql.py` |
-| 01 | Creates `ONTOLOGY_DEMO`, the `GAME_CATALOG`, `GAME_SALES` and `AGENTS` schemas, `PUBLIC.DATA_STAGE` and `PUBLIC.PARQUET_FF`. Drops the retired `GAME_SALES_GEN` schema. | `install/01-setup-db.sql` (hand-written) |
-| 02 | **Loads the data:** PUTs `data/<SCHEMA>/*.parquet` to the stage, creates the 43 tables from `sql/<SCHEMA>/tables/`, runs one `COPY INTO ... MATCH_BY_COLUMN_NAME` per table, then creates the functions, procedures, views and dynamic tables in dependency order | `install/02-load-data.sql` |
-| 03 | Creates the four semantic views above, then five agents in `AGENTS`: `GAMING_BASELINE_AGENT` and `GAMING_BON_AGENT` (both over `SV_GAMING_CROSS_DOMAIN`), plus catalog, genre and sales agents for the optional router demo. Then it creates the CoWork profile `SNOWFLAKE_INTELLIGENCE.PROFILES.GAMING_PROFILE` and its role `GAMING_PROFILE_USER`, and attaches the profile and specialists to CoWork (see [documentation/how-to-demo-optional-cowork_profiles.md](documentation/how-to-demo-optional-cowork_profiles.md)) | `install/03-deploy-sv-and-agents.sql` |
-| 04 | Business Ontology: 3 domains, 72 terms, 98 relationships, 96 representations. Builds on a fresh account (`04a`). If the domains already exist, it updates each term's kind, description and formula in place through approved edit cards instead (`04b`). | `install/04a-build-ontology.sql` or `04b-refresh-ontology.sql` |
-| 05 | `ONTOLOGY_APP_ROLE`, `GAMING_PROFILE_USER` and their grants, the role the web app's Live mode and the batch eval run as | `app/sql/01_app_role.sql` |
-| 06 | Starts the compare web app at http://localhost:5173 (Setup, Compare and Analysis tabs; no login, Recorded mode by default). It runs in the foreground; Ctrl-C stops it. See [app/README.md](app/README.md). | `bash app/dev.sh` |
+| 00 | Generate install SQL | `scripts/generate_install_sql.py` |
+| 01 | Database and schemas | `install/01-setup-db.sql` |
+| 02 | Load data and lookup tables | `install/02-load-data.sql` |
+| 03 | Semantic views | `install/03-deploy-semantic-views.sql` |
+| 04 | Business Ontology | `install/04-build-ontology.sql`, `04-refresh-ontology.sql`, `04-drop-ontology.sql` |
+| 05 | Cortex Sense context: fills in the domain id, then stops until the context exists | `install.sh` + CoCo `/sense` |
+| 06 | Agents and CoWork profile | `install/06-deploy-agents.sql` |
+| 07 | App role and grants | `app/sql/01_app_role.sql` |
+| 08 | Web app | `app/dev.sh` |
+
+On a fresh account, `bash install.sh` stops at step 05: it writes your `PlayStation Games` domain id into the scope file, then tells you to build the Cortex Sense context in CoCo. Build it, then run `bash install.sh --from 05`. Agents (06) come after the context because `GAMING_BON_AGENT` retrieves from it. Later runs pass 05 once the context exists.
+
+**Building the Cortex Sense context (step 05).** In CoCo, open `/sense`, start a new Cortex Sense object in `ONTOLOGY_DEMO.CONTEXTS` named `games_ontology_ctx` (exact lowercase name) from `sense/games_ontology_ctx.scope.yaml`, and confirm the build. It runs in the background for **a few hours** and uses credits; later steps need only the context to exist. See [Scope and build a Cortex Sense object](https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-sense/scope-and-build).
 
 **Notes**
 - Progress is saved in `.install_state`; delete it to start over.
-- Step 02 replaces every table with `CREATE OR REPLACE`, so re-running it resets the data to the Parquet snapshot.
-- **Business Ontology indexing can take hours.** After step 04, search may return nothing for new terms for several hours. Steps 05 and 06 don't depend on it, so the install can finish, and Recorded mode works right away. Wait until `cortex search object "Game Revenue" --types=business-ontology` returns results before running the batch eval or comparing agents Live. If you're installing with CoCo, you can stop here and later ask it to "resume the ontology-games install" to re-check the index.
+- Step 02 replaces every table with `CREATE OR REPLACE`, so re-running it resets the data to the Parquet snapshot and the lookup values in the DDL.
+- **Plan for a few hours after step 05.** The Cortex Sense build and Business Ontology search indexing both run in the background. Steps 06-08 don't wait for them, so the install can finish, and Recorded mode works right away. Before running the batch eval or comparing agents Live, wait until the Sense build shows complete (`/sense`, Overview) and `cortex search object "Game Revenue" --types=business-ontology` returns results. If you're installing with CoCo, you can stop here and later ask it to "resume the ontology-games install" to re-check both.
 - To re-run the graded eval, see [Re-run the batch eval](#re-run-the-batch-eval) below.
 
 ## Re-run the batch eval
 
 The install does **not** run the eval. The web app's Recorded mode and Analysis tab show the run committed in `evaluations/results/latest.json`. That run was recorded on another account, so re-run the eval to score the agents in yours.
 
-**Before you run it:** finish the install, through step 05 at least. Also wait for Business Ontology search to index the new terms (see the notes above). Otherwise the ontology agent scores low because its ontology search returns nothing.
+**Before you run it:** finish the install, through step 07 at least. Also wait for the Cortex Sense build to complete and Business Ontology search to index the new terms (see the notes above). Otherwise the ontology agent scores low because its retrieval returns nothing.
 
 ```bash
 # From the repo root. Runs all 13 questions through both agents, then grades each pair.
@@ -151,10 +186,10 @@ An optional CoWork profile, `SNOWFLAKE_INTELLIGENCE.PROFILES.GAMING_PROFILE` ("P
 | `GAMING_BASELINE_AGENT` | `GAME_CATALOG.SV_GAMING_CROSS_DOMAIN` | cross-domain questions, such as revenue by developer or genre |
 | `GAMING_PROFILE` (in `SNOWFLAKE_INTELLIGENCE.PROFILES`) | none | CoWork profile: routes to one specialist, or several in parallel, and combines the answers |
 
-**Deploy.** Install step 03 creates the specialists and the profile from `agents/cowork_profiles/*.yaml` and `agents/GAMING_BASELINE_AGENT.yaml`, and attaches them to CoWork. Step 05 grants `GAMING_PROFILE_USER`, the role the check runs as. Step 03 re-creates the agents, which drops their grants, so to redeploy only the agents and semantic views, run 05 again afterwards:
+**Deploy.** Install step 06 creates the specialists and the profile from `agents/cowork_profiles/*.yaml` and `agents/GAMING_BASELINE_AGENT.yaml`, and attaches them to CoWork. Step 07 grants `GAMING_PROFILE_USER`, the role the check runs as. Step 06 re-creates the agents, which drops their grants, so to redeploy only the agents, run 07 again afterwards:
 
 ```bash
-bash install.sh --only 00 && bash install.sh --only 03 && bash install.sh --only 05
+bash install.sh --only 00 && bash install.sh --only 06 && bash install.sh --only 07
 ```
 
 **Test with CoCo.** Paste:
@@ -179,29 +214,6 @@ Or run it yourself: `snow sql -c ONTOLOGY_DEMO_CONN -f scripts/agent_routing_che
 | 6 | Catalog agent asked directly: What was hardware revenue in North America? | Declines, no tool call |
 
 
-
-## Layout
-
-```
-install.sh                    install runner (steps 00-06)
-install/                      generated NN-*.sql, plus 01-setup-db.sql (hand-written)
-scripts/
-  generate_install_sql.py     writes install/02, 03, 04a, 04b from the sources below
-  build_ontology.py           Business Ontology content (domains, terms, relationships, representations)
-  agent_routing_check.sql     routing check for the optional router demo
-  batch_eval.py               graded eval of both agents over all questions (writes evaluations/results/)
-evaluations/results/          batch eval runs (<run_id>.json/.md, latest.json for the app's Recorded mode)
-data/<SCHEMA>/*.parquet       the data (GAME_CATALOG, GAME_SALES)
-sql/<SCHEMA>/<type>/*.sql     object DDL: tables, views, functions, procedures, dynamic_tables
-semantic_views/               SV_GAME_CATALOG, SV_GENRE_TAXONOMY, SV_GAME_COMMERCE, SV_GAMING_CROSS_DOMAIN (.yaml;
-                              line 1 names the target schema)
-agents/                       GAMING_BASELINE_AGENT.yaml, GAMING_BON_AGENT.yaml
-agents/cowork_profiles/                optional router demo: GAMING_PROFILE (CoWork profile) + catalog, genre and sales agents
-app/                          local web app comparing the two agents (Recorded and Live, graded LLM judge)
-documentation/                design docs, ontology phases, eval set, data generation
-```
-
-Edit the sources (`sql/`, `semantic_views/`, `agents/`, `scripts/build_ontology.py`), not the generated files under `install/`. Step 00 regenerates them.
 
 ## Documentation
 

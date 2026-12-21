@@ -19,7 +19,7 @@ GRANT SELECT ON FUTURE TABLES IN DATABASE ONTOLOGY_DEMO TO ROLE ONTOLOGY_APP_ROL
 GRANT SELECT ON ALL VIEWS IN DATABASE ONTOLOGY_DEMO TO ROLE ONTOLOGY_APP_ROLE;
 GRANT SELECT ON FUTURE VIEWS IN DATABASE ONTOLOGY_DEMO TO ROLE ONTOLOGY_APP_ROLE;
 GRANT DATABASE ROLE SNOWFLAKE.CORTEX_AGENT_USER TO ROLE ONTOLOGY_APP_ROLE;
--- Semantic views live with their data (install/03); the cross-domain view imports the other three.
+-- Semantic views live with their data (install/03-deploy-semantic-views.sql); the cross-domain view imports the other three.
 GRANT SELECT, REFERENCES ON SEMANTIC VIEW ONTOLOGY_DEMO.GAME_CATALOG.SV_GAME_CATALOG TO ROLE ONTOLOGY_APP_ROLE;
 GRANT SELECT, REFERENCES ON SEMANTIC VIEW ONTOLOGY_DEMO.GAME_CATALOG.SV_GENRE_TAXONOMY TO ROLE ONTOLOGY_APP_ROLE;
 GRANT SELECT, REFERENCES ON SEMANTIC VIEW ONTOLOGY_DEMO.GAME_SALES.SV_GAME_COMMERCE TO ROLE ONTOLOGY_APP_ROLE;
@@ -35,8 +35,11 @@ GRANT READ ON ONTOLOGY DOMAIN "PlayStation Games"."Game Commerce" TO ROLE ONTOLO
 GRANT READ ON ONTOLOGY DOMAIN "PlayStation Games"."Genre Taxonomy" TO ROLE ONTOLOGY_APP_ROLE;
 -- Only if this role should also author/approve nodes (repeat per domain):
 -- GRANT MODIFY ON ONTOLOGY DOMAIN "PlayStation Games"."Game Catalog" TO ROLE ONTOLOGY_APP_ROLE;
+-- Cortex Sense context the BON agent retrieves from (sense/games_ontology_ctx.scope.yaml). USAGE also
+-- lets the role read the context's scope and eval data through the context builder API.
+GRANT USAGE ON CORTEX SENSE ONTOLOGY_DEMO.CONTEXTS."games_ontology_ctx" TO ROLE ONTOLOGY_APP_ROLE;
 
--- Router demo CoWork profile (created in install/03). GAMING_PROFILE_USER inherits the data grants
+-- Router demo CoWork profile (created in install/06-deploy-agents.sql). GAMING_PROFILE_USER inherits the data grants
 -- above and adds USAGE on the profile at all three levels (database, schema, agent).
 -- scripts/agent_routing_check.sql runs as this role. Granting it does not change your CoWork view:
 -- CoWork uses your DEFAULT_ROLE (see documentation/how-to-demo-optional-cowork_profiles.md).

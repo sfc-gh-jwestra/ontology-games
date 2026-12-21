@@ -84,7 +84,7 @@ async def cancel_run(run_id: str) -> None:
 
 def parse_response(r: dict) -> dict:
     """Answer text, every tool call in order (name, type, status, SQL or input, rows), SQL list and tokens."""
-    steps, by_id, text, retrieved = [], {}, [], {}
+    steps, by_id, text, retrieved, edges, read_keys = [], {}, [], {}, {}, set()
     for c in r.get("content", []):
         t = c.get("type")
         if t == "text":
@@ -97,15 +97,23 @@ def parse_response(r: dict) -> dict:
                     "status": None, "rows": None, "nodes": None}
             steps.append(step)
             by_id[u.get("tool_use_id")] = step
+            if u.get("type") == "cortex_sense":
+                # A call with names reads those documents whole: the strongest sign a node mattered.
+                read_keys.update(str(k) for k in inp.get("names") or [])
         elif t == "tool_result":
             tr = c.get("tool_result", {})
             step = by_id.get(tr.get("tool_use_id"))
+            found = []
             if tr.get("name") == "business_ontology":
                 found = parse_ontology_result(tr.get("content", []))
-                for n in found:
-                    retrieved.setdefault(n["name"], n)
-                if step is not None:
-                    step["nodes"] = [n["name"] for n in found]
+            elif step is not None and step["type"] == "cortex_sense":
+                found, rels = parse_sense_result(tr.get("content", []))
+                for e in rels:
+                    edges.setdefault((e["source"], e["type"], e["target"]), e)
+            for n in found:
+                retrieved.setdefault(n["name"], n)
+            if step is not None and found:
+                step["nodes"] = [n["name"] for n in found]
             if step is None:
                 continue
             step["status"] = tr.get("status")
@@ -120,17 +128,63 @@ def parse_response(r: dict) -> dict:
     for u in ((r.get("metadata") or {}).get("usage") or {}).get("tokens_consumed", []):
         tokens["input"] += (u.get("input_tokens") or {}).get("total", 0)
         tokens["output"] += (u.get("output_tokens") or {}).get("total", 0)
+    for n in [*retrieved.values(), *edges.values()]:
+        if n.get("entity_key") in read_keys:
+            n["read_full"] = True
     tools = [s["tool"] for s in steps]
     return {"text": "\n".join(x for x in text if x).strip(), "status": r.get("status"), "tokens": tokens,
             "steps": steps, "tool_calls": len(steps),
             "tool_counts": {t: tools.count(t) for t in dict.fromkeys(tools)},
             "sql": [s["sql"] for s in steps if s["sql"]],
-            "ontology_retrieved": list(retrieved.values())}
+            "ontology_retrieved": list(retrieved.values()),
+            "ontology_edges": list(edges.values())}
 
 
 NODE_HEAD = re.compile(r"^\s*\d+\.\s+(.+?)\.(.+?) \((ENTITY|METRIC|TERM|POLICY|DIMENSION)\)\s*$")
 NODE_FIELD = re.compile(r"^\s+(Name|Domain|Definition|Formula|Synonyms):\s?(.*)$")
 DEF_CHARS = 500
+
+
+SENSE_NODE = re.compile(r"^(.+?) \((entity|concept)(?: \u2192 (?:entity|concept))?(?:, ([^)]*))?\)\s*$")
+SENSE_EDGE = re.compile(r"^(.+?) --(.+?)--> (.+?) \((?:entity|concept) \u2192 (?:entity|concept)(?:, [^)]*)?\)\s*$")
+SENSE_SOURCE = re.compile(r"Source: business ontology \(domain=([^,)]*)(?:, kind=(\w+))?")
+
+
+def parse_sense_result(content: list) -> tuple[list[dict], list[dict]]:
+    """Parse a cortex_sense result into ontology nodes and the relationships between them.
+
+    The tool returns [{"type": "json", "json": {"documents": [{"doc_type": "ontology_node", "entity_key": ...,
+    "cam_content": "Name (concept, metric)\\nAliases: ...\\n\\nDescription:\\n...\\nSource: business ontology
+    (domain=..., kind=TERM, term_id=...)"}, ...]}}]. Relationship documents have the head
+    "Source --type--> Target (concept \u2192 entity)". Table, datamart and qbe documents are not ontology nodes.
+    Governed means the document carries the Business Ontology source line; otherwise Sense inferred it.
+    """
+    nodes, edges = [], []
+    for item in content or []:
+        for d in (item.get("json") or {}).get("documents") or []:
+            if d.get("doc_type") != "ontology_node":
+                continue
+            text = d.get("cam_content") or ""
+            head = text.splitlines()[0].strip() if text else ""
+            edge = SENSE_EDGE.match(head)
+            if edge:
+                edges.append({"source": edge.group(1).strip(), "type": edge.group(2).strip(), "target": edge.group(3).strip(),
+                              "entity_key": d.get("entity_key")})
+                continue
+            m = SENSE_NODE.match(head)
+            if not m:
+                continue
+            src = SENSE_SOURCE.search(text)
+            kind = (src.group(2) if src and src.group(2) else
+                    "ENTITY" if m.group(2) == "entity" else "METRIC" if (m.group(3) or "") == "metric" else "TERM")
+            desc = text.split("Description:", 1)[1] if "Description:" in text else ""
+            desc = re.sub(r"\s+", " ", desc.split("Source: business ontology", 1)[0]).strip()
+            aliases = re.search(r"^Aliases: (.*)$", text, re.M)
+            nodes.append({"name": m.group(1).strip(), "domain": src.group(1).strip() if src else "", "kind": kind.upper(),
+                          "definition": desc[:DEF_CHARS], "formula": "", "governed": bool(src),
+                          "entity_key": d.get("entity_key"), "doc_id": d.get("id"),
+                          "synonyms": [s.strip() for s in aliases.group(1).split(",")] if aliases else []})
+    return nodes, edges
 
 
 def parse_ontology_result(content: list) -> list[dict]:

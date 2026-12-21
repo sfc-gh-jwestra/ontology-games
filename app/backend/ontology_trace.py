@@ -71,10 +71,15 @@ def contribution(question: dict, answer: dict, verdict: dict) -> dict:
     for c in verdict.get("ontology_contributions") or []:
         node = _bare(c["node"])
         base = known.get(node.lower(), {})
-        n = {**base, **{k: v for k, v in (retrieved.get(node) or {}).items() if v}} or {"name": node}
-        applied.append({"name": n["name"], "kind": n.get("kind", "TERM"), "label": kind_label(n["name"], n.get("kind", "")),
+        got = retrieved.get(node) or {}
+        n = {**base, **{k: v for k, v in got.items() if v}} or {"name": node}
+        kind = base.get("kind") or n.get("kind", "TERM")  # the BON node's own kind wins over Sense's label
+        applied.append({"name": n["name"], "kind": kind, "label": kind_label(n["name"], kind),
                         "how": c.get("how", ""), "formula": n.get("formula", ""), "definition": n.get("definition", ""),
-                        "domain": n.get("domain", "")})
+                        "domain": n.get("domain", ""),
+                        # governed: a Business Ontology node; otherwise Cortex Sense inferred it from tables.
+                        "governed": bool(base) and got.get("governed", True),
+                        "read_full": bool(got.get("read_full"))})
     applied_names = {a["name"] for a in applied}
 
     logic = {}
@@ -102,13 +107,22 @@ def contribution(question: dict, answer: dict, verdict: dict) -> dict:
 
     focus = applied_names | {e["name"] for e in expected if e["status"] != "missed"}
     in_play = focus | set(retrieved)
-    edges = [{"source": s, "type": typ, "target": t} for s, t, typ in _ontology().REL
-             if (s in focus and t in in_play) or (t in focus and s in in_play)]
-    edges.sort(key=lambda e: (e["source"] not in applied_names and e["target"] not in applied_names))
+    # Relationships Cortex Sense returned are what the agent saw; fall back to the build script's edges.
+    sense = answer.get("ontology_edges") or []
+    pool = ([(e["source"], e["target"], e["type"].upper(), bool(e.get("read_full"))) for e in sense] if sense
+            else [(s, t, typ, False) for s, t, typ in _ontology().REL])
+    # A returned Sense edge was itself retrieved, so it only needs one end in focus.
+    edges = [{"source": s, "type": typ, "target": t, "read_full": full} for s, t, typ, full in pool
+             if (s in focus and (t in in_play or sense)) or (t in focus and (s in in_play or sense))]
+    edges.sort(key=lambda e: (not e["read_full"], e["source"] not in applied_names and e["target"] not in applied_names))
 
     count = {s: sum(e["status"] == s for e in expected) for s in ("applied", "via", "retrieved", "missed")}
     return {"applied": applied, "expected": expected, "relationships": edges[:MAX_EDGES],
-            "retrieved": [{"name": n["name"], "label": kind_label(n["name"], n.get("kind", ""))} for n in retrieved.values()],
+            "retrieved": [{"name": n["name"], "label": kind_label(n["name"], n.get("kind", "")),
+                           "governed": n["name"].lower() in known and n.get("governed", True),
+                           "read_full": bool(n.get("read_full"))} for n in retrieved.values()],
             # applied counts logic carried by another node too; "direct" is the node itself.
             "coverage": {"applied": count["applied"] + count["via"], "direct": count["applied"], "via": count["via"],
-                         "retrieved": count["retrieved"], "missed": count["missed"], "expected": len(expected)}}
+                         "retrieved": count["retrieved"], "missed": count["missed"], "expected": len(expected),
+                         "governed_applied": sum(a["governed"] for a in applied),
+                         "inferred_applied": sum(not a["governed"] for a in applied)}}

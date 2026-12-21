@@ -1,7 +1,7 @@
 // Compare tab: pick a question, then show Recorded answers instantly or run both agents Live.
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AGENT_INFO, Answer, byChallenge, challengeNum, getJSON, LiveStatus, OntologyTrace, Question, RecordedRun, Side, SIDES,
+  AGENT_INFO, Answer, byChallenge, challengeNum, getJSON, LiveStatus, OntologyTrace, Question, RecordedRun, SetupInfo, Side, SIDES,
   streamCompare, StreamEvent, Verdict,
 } from "../api";
 import { AgentTrace, Markdown, ScoreBadge, toolLabel } from "./common";
@@ -40,8 +40,15 @@ export default function CompareView(props: { questions: Question[]; recorded: Re
   const [judgeError, setJudgeError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [live, setLive] = useState<LiveStatus | null>(null);
+  const [challengeTitles, setChallengeTitles] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
   const compareIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    getJSON<SetupInfo>("/api/setup")
+      .then((s) => setChallengeTitles(Object.fromEntries(s.challenges.map((c) => [c.id, c.title]))))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     getJSON<LiveStatus>("/api/live-status").then(setLive).catch(() => setLive(null));
@@ -181,17 +188,14 @@ export default function CompareView(props: { questions: Question[]; recorded: Re
               value={selectedId ?? ""}
               disabled={running}
               onChange={(e) => {
-                const id = e.target.value ? Number(e.target.value) : null;
-                setSelectedId(id);
-                const q = questions.find((x) => x.id === id);
-                if (q && mode === "recorded") showRecorded(q);
+                setSelectedId(e.target.value ? Number(e.target.value) : null);
               }}
             >
               <option value="">Pick one of {questions.length} eval questions...</option>
               {grouped.map(([n, qs]) => (
-                <optgroup key={n} label={n < 9 ? `C${n}` : "Other"}>
+                <optgroup key={n} label={n < 9 ? `C${n}${challengeTitles[`C${n}`] ? ` - ${challengeTitles[`C${n}`]}` : ""}` : "Other"}>
                   {qs.map((q) => (
-                    <option key={q.id} value={q.id}>Q{q.id} [{q.challenge}]: {q.question}</option>
+                    <option key={q.id} value={q.id}>Q{q.id}: {q.question}</option>
                   ))}
                 </optgroup>
               ))}

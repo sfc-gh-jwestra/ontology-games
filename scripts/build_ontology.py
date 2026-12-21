@@ -5,9 +5,9 @@ Each payload is serialised once with json.dumps and escaped once for the SQL lit
 as the business-ontology skill requires.
 
 scripts/generate_install_sql.py imports this module and writes:
-    install/04a-build-ontology.sql    first install: domains, terms, relationships, representations
-    install/04b-refresh-ontology.sql  re-install: rewrite every term's description and formula in place
-    install/04c-drop-ontology.sql     teardown: empty and delete this demo's domains (install.sh --rebuild-ontology)
+    install/04-build-ontology.sql     first install: domains, terms, relationships, representations
+    install/04-refresh-ontology.sql   re-install: rewrite every term's description and formula in place
+    install/04-drop-ontology.sql      teardown: empty and delete this demo's domains (install.sh --rebuild-ontology)
 install.sh runs 04a when the PlayStation Games domain doesn't exist yet, otherwise 04b.
 
 D19: the three domains are subdomains of one root, PlayStation Games, so one Cortex Sense context

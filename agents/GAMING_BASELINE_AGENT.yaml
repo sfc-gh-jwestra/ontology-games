@@ -1,7 +1,7 @@
 # Agent specification for ONTOLOGY_DEMO.AGENTS.GAMING_BASELINE_AGENT
 # Baseline for the with/without-ontology test: text-to-SQL over SV_GAMING_CROSS_DOMAIN only (no Business Ontology).
 # SV_GAMING_CROSS_DOMAIN imports the catalog, genre and commerce views: every table and view, strong-key join only.
-# Deploy: ./install.sh --only 03
+# Deploy: ./install.sh --only 06
 models:
   orchestration: auto
 

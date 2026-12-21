@@ -21,7 +21,7 @@ export interface Step {
   input: string | null;
   status: string | null;
   rows: number | null;
-  /** Node names a business_ontology search returned. */
+  /** Node names an ontology search (business_ontology or cortex_sense) returned. */
   nodes?: string[] | null;
 }
 
@@ -33,15 +33,19 @@ export interface OntologyNode {
   definition: string;
   formula: string;
   synonyms: string[];
+  /** Cortex Sense: true for a Business Ontology node, false for a node Sense inferred from tables. */
+  governed?: boolean;
+  /** Cortex Sense: the agent read the whole document by entity_key. */
+  read_full?: boolean;
 }
 
 /** How the ontology contributed to one answer (app/backend/ontology_trace.py). */
 export interface OntologyTrace {
-  applied: { name: string; kind: string; label: string; how: string; formula: string; definition: string; domain: string }[];
+  applied: { name: string; kind: string; label: string; how: string; formula: string; definition: string; domain: string; governed?: boolean; read_full?: boolean }[];
   expected: { name: string; status: "applied" | "via" | "retrieved" | "missed"; via?: string; evidence?: string; in_ontology: boolean }[];
-  relationships: { source: string; type: string; target: string }[];
-  retrieved: { name: string; label: string }[];
-  coverage: { applied: number; direct?: number; via?: number; retrieved: number; missed?: number; expected: number };
+  relationships: { source: string; type: string; target: string; read_full?: boolean }[];
+  retrieved: { name: string; label: string; governed?: boolean; read_full?: boolean }[];
+  coverage: { applied: number; direct?: number; via?: number; retrieved: number; missed?: number; expected: number; governed_applied?: number; inferred_applied?: number };
 }
 
 export type VerdictLabel = "correct" | "partial" | "wrong" | null;
@@ -126,6 +130,7 @@ export interface SetupInfo {
     domains: { name: string; description: string; terms: number; kinds: Record<string, number> }[];
   };
   questions: { id: number; question: string; challenge: string; expected: string }[];
+  sense?: { name: string; fqn?: string; file: string; ontology_domain_id: string; sources: string[]; semantic_views: string[]; agent?: string; tool?: string }[];
 }
 
 export interface LiveStatus {
@@ -143,13 +148,14 @@ export const AGENT_INFO: Record<Side, { label: string; sublabel: string; color: 
   },
   ontology: {
     label: "With Business Ontology",
-    sublabel: "GAMING_BON_AGENT: ontology search + the same semantic view",
+    sublabel: "GAMING_BON_AGENT: Cortex Sense over the Business Ontology and semantic views + SQL",
     color: "var(--sense)",
   },
 };
 
 export const TOOL_LABEL: Record<string, string> = {
   business_ontology: "Ontology search",
+  games_ontology_ctx: "Cortex Sense",
   query_data: "Cortex Analyst",
   system_execute_sql: "SQL",
   data_to_chart: "Chart",

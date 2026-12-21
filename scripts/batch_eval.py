@@ -9,6 +9,7 @@ Writes evaluations/results/<run_id>.json (+ latest.json) and a Markdown summary 
 Usage (repo root): python3 scripts/batch_eval.py [--connection NAME] [--role ROLE] [--only 1,5,7] [--workers 4]
                    python3 scripts/batch_eval.py --summarize evaluations/results/latest.json   (rebuild the .md only)
                    python3 scripts/batch_eval.py --rejudge evaluations/results/latest.json     (judge recorded answers again)
+                   python3 scripts/batch_eval.py --bon-only evaluations/results/<run>.json     (run only the BON agent)
 Connection defaults to SNOWFLAKE_CONNECTION_NAME, then ONTOLOGY_DEMO_CONN.
 """
 import argparse
@@ -80,11 +81,16 @@ def challenge_key(tag):
     return (int(m.group(1)) if m else 9, 1 if tag.startswith("control") else 0)
 
 
-def evaluate(q, args, recorded=None):
+def evaluate(q, args, recorded=None, baseline_from=None):
     answers = {}
     for side in AGENTS:
         if recorded:
             answers[side] = recorded["answers"][side]
+            continue
+        if side == "baseline" and baseline_from is not None:
+            # --bon-only: reuse the recorded baseline answer; the judge still grades both side by side.
+            answers[side] = {k: v for k, v in baseline_from["answers"][side].items()
+                             if k not in ("score", "verdict", "judge_reason")}
             continue
         try:
             answers[side] = run_agent(side, q["question"], args)
@@ -159,7 +165,9 @@ def ontology_md(run):
         return []
     lines = ["", "## How the ontology helped", "",
              "For each question: the ontology nodes the judge says the agent applied and how, which expected nodes "
-             "were applied, only retrieved, or missed, and the relationships between them.", ""]
+             "were applied, only retrieved, or missed, and the relationships between them. Governed = a Business "
+             "Ontology node; inferred = a node Cortex Sense derived from tables, not from the Business Ontology. "
+             "Read in full = the agent fetched the whole document by entity_key.", ""]
     current = None
     for r in sorted(rows, key=lambda r: (challenge_key(r["challenge"]), r["id"])):
         t, a = r["answers"]["ontology"]["ontology_trace"], r["answers"]["ontology"]
@@ -170,10 +178,12 @@ def ontology_md(run):
         cov = t["coverage"]
         lines += [f"#### Q{r['id']}. {r['question']}", "",
                   f"Ontology score {a['score']} ({a['verdict']}). Expected nodes applied: {cov['applied']}/{cov['expected']}"
-                  f" (directly {cov.get('direct', cov['applied'])}, via another node {cov.get('via', 0)}; retrieved but not applied: {cov['retrieved']}).", ""]
+                  f" (directly {cov.get('direct', cov['applied'])}, via another node {cov.get('via', 0)}; retrieved but not applied: {cov['retrieved']})."
+                  f" Nodes applied: {cov.get('governed_applied', len(t['applied']))} governed, {cov.get('inferred_applied', 0)} inferred.", ""]
         for n in t["applied"]:
             formula = f" Formula: `{n['formula']}`." if n.get("formula") else ""
-            lines.append(f"- **{n['name']}** ({n['label']}): {n['how']}{formula}")
+            tags = ("governed" if n.get("governed", True) else "inferred") + (", read in full" if n.get("read_full") else "")
+            lines.append(f"- **{n['name']}** ({n['label']}; {tags}): {n['how']}{formula}")
         if not t["applied"]:
             lines.append("- No ontology node was applied.")
         lines.append("- Expected: " + ", ".join(f"{e['name']} ({STATUS_MD[e['status']]}{' ' + e['via'] if e.get('via') else ''})"
@@ -194,6 +204,8 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--summarize", metavar="RUN_JSON", help="only rebuild the Markdown summary from a results file")
     ap.add_argument("--rejudge", metavar="RUN_JSON", help="judge the recorded answers again (no agent runs), as a new run")
+    ap.add_argument("--bon-only", metavar="RUN_JSON",
+                    help="run only the BON agent; reuse the baseline answers recorded in RUN_JSON for the side-by-side judge")
     args = ap.parse_args()
     if args.summarize:
         run = json.loads(Path(args.summarize).read_text())
@@ -212,10 +224,16 @@ def main():
         with cf.ThreadPoolExecutor(args.workers) as ex:
             results = list(ex.map(lambda q: evaluate(q, args, old[q["id"]]), qs))
     else:
-        print(f"Batch eval {run_id}: {len(qs)} questions x {len(AGENTS)} agents")
+        base = {r["id"]: r for r in json.loads(Path(args.bon_only).read_text())["results"]} if args.bon_only else None
+        if base is not None:
+            qs = [q for q in qs if q["id"] in base]
+            print(f"Batch eval {run_id}: {len(qs)} questions, BON agent only (baseline from {args.bon_only})")
+        else:
+            print(f"Batch eval {run_id}: {len(qs)} questions x {len(AGENTS)} agents")
         with cf.ThreadPoolExecutor(args.workers) as ex:
-            results = list(ex.map(lambda q: evaluate(q, args), qs))
+            results = list(ex.map(lambda q: evaluate(q, args, baseline_from=base and base[q["id"]]), qs))
     run = {"run_id": run_id, "judge_model": JUDGE_MODEL, "pass_threshold": PASS, "agents": AGENTS, "role": args.role,
+           "baseline_from": args.bon_only,
            "results": sorted(results, key=lambda r: r["id"])}
     OUT.mkdir(parents=True, exist_ok=True)
     for name in (f"{run_id}.json", "latest.json"):

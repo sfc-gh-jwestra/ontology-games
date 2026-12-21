@@ -1,6 +1,6 @@
 # Agent specification for ONTOLOGY_DEMO.AGENTS.GAMING_GENRE_AGENT
 # Genre Taxonomy domain: text-to-SQL over SV_GENRE_TAXONOMY only (imports SV_GAME_CATALOG for games).
-# Deploy: ./install.sh --only 03
+# Deploy: ./install.sh --only 06
 models:
   orchestration: auto
 

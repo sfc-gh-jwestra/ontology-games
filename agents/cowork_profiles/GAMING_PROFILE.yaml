@@ -3,7 +3,7 @@
 # to the domain agent that owns it. Every subagent entry needs all 4 fields (name, display_name,
 # description, source): missing one silently drops the whole list. The tool_resources key must match
 # the router tool name. It has no data tools of its own; code_execution (Python sandbox, no data access)
-# post-processes specialist answers. Deploy (after the four domain agents): ./install.sh --only 03
+# post-processes specialist answers. Deploy (after the four domain agents): ./install.sh --only 06
 models:
   orchestration: auto
 

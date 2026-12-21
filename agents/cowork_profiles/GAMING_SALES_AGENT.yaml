@@ -1,6 +1,6 @@
 # Agent specification for ONTOLOGY_DEMO.AGENTS.GAMING_SALES_AGENT
 # Game Commerce domain: text-to-SQL over SV_GAME_COMMERCE only (no link to the Catalog).
-# Deploy: ./install.sh --only 03
+# Deploy: ./install.sh --only 06
 models:
   orchestration: auto
 

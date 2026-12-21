@@ -65,7 +65,26 @@ def _ontology():
     return {"domains": domains, "terms": len(bo.TERMS), "relationships": len(bo.REL)}
 
 
+def _sense():
+    """The Cortex Sense context the BON agent retrieves from (sense/*.scope.yaml + the agent's tool_resources)."""
+    out = []
+    for f in sorted((ROOT / "sense").glob("*.scope.yaml")):
+        d = yaml.safe_load(f.read_text()) or {}
+        sources = d.get("sources") or []
+        views = [r["pattern"] for s in sources if s.get("enabled") for r in s.get("rules") or [] if r.get("pattern")]
+        out.append({"name": d.get("business_domain", f.stem.split(".")[0]), "file": f"sense/{f.name}",
+                    "ontology_domain_id": d.get("managing_domain_id", ""),
+                    "sources": [s["name"] for s in sources if s.get("enabled")], "semantic_views": views})
+    for a in _agents():
+        spec = yaml.safe_load(a["yaml"])
+        for name, r in (spec.get("tool_resources") or {}).items():
+            for c in out:
+                if isinstance(r, dict) and str(r.get("context_name", "")).endswith("." + c["name"]):
+                    c.update(fqn=r["context_name"], agent=a["name"], tool=name)
+    return out
+
+
 def setup(questions: list[dict]) -> dict:
     return {"semantic_views": _semantic_views(), "agents": _agents(), "challenges": _challenges(),
-            "ontology": _ontology(),
+            "ontology": _ontology(), "sense": _sense(),
             "questions": [{k: q[k] for k in ("id", "question", "challenge", "expected")} for q in questions]}

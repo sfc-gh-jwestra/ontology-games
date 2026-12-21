@@ -10,9 +10,12 @@ import re
 MODEL = "claude-sonnet-4-5"
 PASS = 0.67
 MAX_CHARS = 6000
+MAX_NODE_CHARS = 14000
+NODE_DEF_CHARS = 260
 
 PROMPT = """You grade two analytics agents that answered the same business question over the same data.
-BASELINE only sees a semantic view. ONTOLOGY also searches a Business Ontology of governed definitions.
+BASELINE only sees a semantic view. ONTOLOGY also retrieves governed Business Ontology definitions (through
+Cortex Sense, which also returns some inferred nodes that are not in the Business Ontology).
 Score EACH answer independently against the EXPECTED ANSWER. First find the agent's MAIN answer (the headline
 figure, count, name or list it gives as its answer, not alternatives or caveats). Compare every amount to the
 expected amount as a percentage difference: |actual - expected| / expected.
@@ -32,7 +35,7 @@ Use the SQL to explain what each agent did (joins, filters, codes) and cite the 
 Then list ontology_contributions: the ONTOLOGY RETRIEVED NODES that the ontology agent actually APPLIED in its
 answer or SQL (a formula it computed, a rule or code filter it used, a class or term that set the join or
 grain). A node counts as applied when the answer quotes or follows its definition or formula, or the SQL
-implements it. For each give the exact node name from the list (without the kind) and one sentence on how it
+implements it. For each give the exact node name from the list (without the kind or tags) and one sentence on how it
 shaped the answer, citing the SQL. Leave out retrieved nodes it did not use. Use an empty list only if it applied none.
 Then list expected_logic: one entry per node in ONTOLOGY NODES THAT FIX IT (use the name before any parenthesis).
 Set present to true when the ontology answer or SQL carries out that node's logic, even if the node itself was not
@@ -103,8 +106,20 @@ def build_prompt(question: dict, baseline: dict, ontology: dict) -> str:
 def _nodes(nodes: list) -> str:
     if not nodes:
         return "(none - the ontology agent retrieved no nodes)"
-    return _cut("\n".join(f"- {n['name']} ({n['kind']})" + (f": formula {n['formula']}" if n.get("formula") else "")
-                          for n in nodes))
+    # Cortex Sense nodes carry their formula inside the definition, so the judge sees an excerpt of it.
+    lines = []
+    for n in nodes:
+        tags = ["governed" if n.get("governed", True) else "inferred, not in Business Ontology"]
+        if n.get("read_full"):
+            tags.append("read in full")
+        line = f"- {n['name']} ({n['kind']}; {', '.join(tags)})"
+        if n.get("formula"):
+            line += f": formula {n['formula']}"
+        elif n.get("definition"):
+            line += f": {n['definition'][:NODE_DEF_CHARS]}"
+        lines.append(line)
+    text = "\n".join(lines)
+    return text if len(text) <= MAX_NODE_CHARS else text[:MAX_NODE_CHARS] + " ...[truncated]"
 
 
 def parse_verdict(raw) -> dict:
@@ -126,7 +141,7 @@ def keep_retrieved(v: dict, ontology: dict) -> dict:
     out, seen = [], set()
     for c in v.get("ontology_contributions") or []:
         # The judge sometimes echoes the kind from the list: "RPG (TERM)".
-        key = re.sub(r"\s*\((ENTITY|METRIC|TERM|POLICY|DIMENSION)\)\s*$", "", str(c.get("node", "")).strip(), flags=re.I)
+        key = re.sub(r"\s*\((ENTITY|METRIC|TERM|POLICY|DIMENSION)\b[^)]*\)\s*$", "", str(c.get("node", "")).strip(), flags=re.I)
         name = names.get(bare(key).lower())
         if name and name not in seen:
             seen.add(name)

@@ -115,6 +115,43 @@ def test_parse_response():
     assert s["tokens"] == {"input": 10, "output": 3}
 
 
+def test_parse_sense_response():
+    import ontology_trace
+    docs = [
+        {"doc_type": "ontology_node", "entity_key": "k1", "id": "cs_1", "cam_content":
+         "Game Revenue (concept, metric)\nAliases: Revenue per Game, Title Revenue\n\nDescription:\nRevenue per catalog Game.\n"
+         "Source: business ontology (domain=Game Catalog, kind=METRIC, term_id=1)\n"},
+        {"doc_type": "ontology_node", "entity_key": "k2", "cam_content": "Sales Title (entity, Product)\n\nDescription:\nA title.\n"},
+        {"doc_type": "ontology_node", "entity_key": "k3", "cam_content":
+         "Game Identity Match Rule --applies_to--> Game Revenue (concept \u2192 concept)\n"},
+        {"doc_type": "table_entity", "entity_key": "ONTOLOGY_DEMO.GAME_SALES.TITLES", "cam_content": "# TITLES"},
+    ]
+    s = agents.parse_response({"content": [
+        {"type": "tool_use", "tool_use": {"name": "games_ontology_ctx", "type": "cortex_sense", "tool_use_id": "c",
+                                         "input": {"query": "q"}}},
+        {"type": "tool_result", "tool_result": {"name": "games_ontology_ctx", "tool_use_id": "c", "status": "success",
+                                               "content": [{"type": "json", "json": {"documents": docs}}]}},
+        {"type": "tool_use", "tool_use": {"name": "games_ontology_ctx", "type": "cortex_sense", "tool_use_id": "d",
+                                         "input": {"query": "q", "names": ["k1", "k3"]}}},
+    ]})
+    nodes = {n["name"]: n for n in s["ontology_retrieved"]}
+    assert set(nodes) == {"Game Revenue", "Sales Title"}
+    rev = nodes["Game Revenue"]
+    assert rev["kind"] == "METRIC" and rev["governed"] and rev["read_full"] and rev["domain"] == "Game Catalog"
+    assert rev["synonyms"] == ["Revenue per Game", "Title Revenue"] and rev["definition"] == "Revenue per catalog Game."
+    assert not nodes["Sales Title"]["governed"] and not nodes["Sales Title"].get("read_full")
+    assert s["ontology_edges"][0]["type"] == "applies_to" and s["ontology_edges"][0]["read_full"]
+    t = ontology_trace.contribution({"fixing_nodes": "Game Revenue; Game Identity Match Rule"}, s,
+                                    {"ontology_contributions": [{"node": "Game Revenue", "how": "sum"},
+                                                                {"node": "Sales Title", "how": "grain"}]})
+    applied = {a["name"]: a for a in t["applied"]}
+    assert applied["Game Revenue"]["governed"] and applied["Game Revenue"]["read_full"]
+    assert applied["Sales Title"]["governed"] is False
+    assert t["coverage"]["governed_applied"] == 1 and t["coverage"]["inferred_applied"] == 1
+    assert t["relationships"][0] == {"source": "Game Identity Match Rule", "type": "APPLIES_TO",
+                                     "target": "Game Revenue", "read_full": True}
+
+
 def test_judge_prompt_and_verdict():
     p = judge.build_prompt({"question": "Q?", "expected": "$1"}, {"text": "b", "sql": []}, {"text": "o", "sql": ["S"]})
     assert "EXPECTED ANSWER: $1" in p and "within 1%" in p
@@ -123,7 +160,7 @@ def test_judge_prompt_and_verdict():
 
 def test_judge_keeps_only_retrieved_nodes():
     o = {"ontology_retrieved": [{"name": "Genre Revenue", "kind": "METRIC", "formula": "SUM(X)"}]}
-    assert "Genre Revenue (METRIC): formula SUM(X)" in judge.build_prompt({"question": "Q"}, {"text": ""}, o)
+    assert "Genre Revenue (METRIC; governed): formula SUM(X)" in judge.build_prompt({"question": "Q"}, {"text": ""}, o)
     v = judge.keep_retrieved({"ontology_contributions": [{"node": "genre revenue", "how": "summed"},
                                                          {"node": "Genre Revenue (METRIC)", "how": "dup"},
                                                          {"node": "Made Up Node", "how": "x"}]}, o)
@@ -158,8 +195,9 @@ def test_ontology_trace():
     assert t["applied"][0]["label"] == "Rule" and t["applied"][0]["definition"]
     assert [(e["name"], e["status"]) for e in t["expected"]] == \
         [("Game Identity Match Rule", "applied"), ("Title Code", "missed"), ("Engine", "retrieved")]
-    assert t["coverage"] == {"applied": 1, "direct": 1, "via": 0, "retrieved": 1, "missed": 1, "expected": 3}
-    assert {"source": "Game Identity Match Rule", "type": "APPLIES_TO", "target": "Game"} == t["relationships"][0]
+    assert t["coverage"] == {"applied": 1, "direct": 1, "via": 0, "retrieved": 1, "missed": 1, "expected": 3,
+                             "governed_applied": 1, "inferred_applied": 0}
+    assert {"source": "Game Identity Match Rule", "type": "APPLIES_TO", "target": "Game", "read_full": False} == t["relationships"][0]
     # Logic present but the node not retrieved: "applied via" the carrying node, counted as covered.
     v = ontology_trace.contribution(
         {"fixing_nodes": "Game Identity Match Rule; Game Revenue"},

@@ -1,6 +1,6 @@
 # Agent specification for ONTOLOGY_DEMO.AGENTS.GAMING_CATALOG_AGENT
 # Game Catalog domain: text-to-SQL over SV_GAME_CATALOG only. Routed to by the CoWork profile SNOWFLAKE_INTELLIGENCE.PROFILES.GAMING_PROFILE.
-# Deploy: ./install.sh --only 03
+# Deploy: ./install.sh --only 06
 models:
   orchestration: auto
 

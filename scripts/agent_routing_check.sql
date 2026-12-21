@@ -1,5 +1,5 @@
 -- Routing check for the CoWork profile SNOWFLAKE_INTELLIGENCE.PROFILES.GAMING_PROFILE.
--- Run after `./install.sh --only 03` and `--only 05`.
+-- Run after `./install.sh --only 06` and `--only 07`.
 -- Uses the profile API: a profile is an agent, so DATA_AGENT_RUN calls it by FQN (it doesn't need to
 -- be attached to CoWork). Each routing appears as a tool_use item of type agent_router, and
 -- input.subagent_name is the agent that received the question. DATA_AGENT_RUN needs a constant

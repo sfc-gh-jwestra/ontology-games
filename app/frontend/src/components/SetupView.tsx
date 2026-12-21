@@ -13,6 +13,7 @@ export default function SetupView() {
   if (!info) return <div className="muted">Loading setup...</div>;
 
   const cross = info.semantic_views.find((v) => v.name === "SV_GAMING_CROSS_DOMAIN");
+  const sense = info.sense?.[0];
   const domainViews = info.semantic_views.filter((v) => v.tables.length > 0);
   const tableCount = new Set(domainViews.flatMap((v) => v.tables.map((t) => t.base))).size;
   const demoAgents = info.agents.filter((a) => a.group === "demo");
@@ -23,9 +24,10 @@ export default function SetupView() {
       <section className="card">
         <h2>How the comparison works</h2>
         <p className="muted">
-          Two Cortex Agents answer the same {info.questions.length} questions over the same semantic view. The only
-          difference is that one agent also searches the Business Ontology for governed definitions, synonyms, code
-          mappings and identity rules.
+          Two Cortex Agents answer the same {info.questions.length} questions over the same data. The baseline only
+          has Cortex Analyst over one semantic view. The BON agent instead retrieves from a Cortex Sense context built
+          from the Business Ontology and the semantic views: governed definitions, synonyms, code mappings, identity
+          rules, table documents and verified queries. It then writes SQL.
         </p>
         <div className="arch">
           <div className="arch-col">
@@ -37,7 +39,7 @@ export default function SetupView() {
             <div className="arch-box" style={{ borderColor: AGENT_INFO.ontology.color }}>
               <b style={{ color: AGENT_INFO.ontology.color }}>{AGENT_INFO.ontology.label}</b>
               <div className="mono small">GAMING_BON_AGENT</div>
-              <div className="small">Ontology search, then Cortex Analyst</div>
+              <div className="small">Cortex Sense ({sense?.tool ?? "games_ontology_ctx"}), then SQL</div>
             </div>
           </div>
           <div className="arch-arrow">&rarr;</div>
@@ -45,14 +47,22 @@ export default function SetupView() {
             <div className="arch-box">
               <b>{cross?.fqn ?? "SV_GAMING_CROSS_DOMAIN"}</b>
               <div className="small">Imports {cross?.imports.join(", ")}: {tableCount} tables and views</div>
-              <div className="small muted">Only cross-system join: TITLES.CATALOG_GAME_ID to GAMES</div>
+              <div className="small muted">Baseline only: TITLES.CATALOG_GAME_ID to GAMES is its only cross-system join</div>
+            </div>
+            <div className="arch-box" style={{ borderColor: AGENT_INFO.ontology.color }}>
+              <b>Cortex Sense context</b>
+              <div className="mono small">{sense?.fqn ?? sense?.name ?? "games_ontology_ctx"}</div>
+              <div className="small">
+                Bound to the Business Ontology (domain {sense?.ontology_domain_id}) + {sense?.semantic_views.length ?? 0} semantic views
+              </div>
+              <div className="small muted">Used only by the BON agent</div>
             </div>
             <div className="arch-box" style={{ borderColor: AGENT_INFO.ontology.color }}>
               <b>Business Ontology</b>
               <div className="small">
                 {info.ontology.domains.length} domains, {info.ontology.terms} terms, {info.ontology.relationships} relationships
               </div>
-              <div className="small muted">Used only by the ontology agent</div>
+              <div className="small muted">Indexed into the Sense context</div>
             </div>
           </div>
           <div className="arch-arrow">&rarr;</div>
@@ -93,6 +103,23 @@ export default function SetupView() {
           ))}
         </div>
       </section>
+
+      {sense && (
+        <section>
+          <h2>Cortex Sense context</h2>
+          <div className="card">
+            <b className="mono">{sense.fqn ?? sense.name}</b>{" "}
+            <span className="muted small">used by {sense.agent} as tool {sense.tool}</span>
+            <div className="small">Business Ontology domain id: <span className="mono">{sense.ontology_domain_id}</span></div>
+            <div className="small">Sources: {sense.sources.join(", ")}</div>
+            <ul className="mono small">{sense.semantic_views.map((v) => <li key={v}>{v}</li>)}</ul>
+            <div className="muted small">
+              Results tag each ontology node as governed (from the Business Ontology) or inferred (built by Sense from
+              tables). Source: {sense.file}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section>
         <h2>Business Ontology domains</h2>

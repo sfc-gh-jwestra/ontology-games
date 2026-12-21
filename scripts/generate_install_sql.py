@@ -4,9 +4,10 @@ Generate the install/NN-*.sql files that embed project sources.
 The sources stay the single source of truth; re-run this after editing any of them:
 
   install/02-load-data.sql               data/<SCHEMA>/*.parquet + sql/<SCHEMA>/**.sql
-  install/03-deploy-sv-and-agents.sql    semantic_views/*.yaml + agents/*.yaml + agents/cowork_profiles/*.yaml
-  install/04a-build-ontology.sql         scripts/build_ontology.py (first install)
-  install/04b-refresh-ontology.sql       scripts/build_ontology.py (re-install)
+  install/03-deploy-semantic-views.sql   semantic_views/*.yaml
+  install/06-deploy-agents.sql           agents/*.yaml + agents/cowork_profiles/*.yaml
+  install/04-build-ontology.sql          scripts/build_ontology.py (first install)
+  install/04-refresh-ontology.sql        scripts/build_ontology.py (re-install)
 
 install/01-setup-db.sql is written by hand. Every file is run from the repo root
 (PUT paths are relative) with: snow sql -c <connection> --enable-templating NONE -f <file>
@@ -56,7 +57,7 @@ PROFILE_META = {
     "GAMING_PROFILE": ("agents/cowork_profiles", "Router demo: routes games questions to the catalog, genre, sales and cross-domain agents",
                        "PlayStation Games Analytics"),
 }
-OLD_ROUTER = f"{AGENT_SCHEMA}.GAMING_ROUTER_AGENT"  # replaced by the profile; dropped by step 03
+OLD_ROUTER = f"{AGENT_SCHEMA}.GAMING_ROUTER_AGENT"  # replaced by the profile; dropped by step 06
 # Specialists attached to CoWork next to the profile so each can also be opened by direct link.
 COWORK_AGENTS = ["GAMING_CATALOG_AGENT", "GAMING_GENRE_AGENT", "GAMING_SALES_AGENT", "GAMING_BASELINE_AGENT"]
 
@@ -196,10 +197,9 @@ def semantic_views():
 
 
 def gen_03():
-    parts = [header("03-deploy-sv-and-agents", "semantic_views/*.yaml, agents/*.yaml and agents/cowork_profiles/*.yaml"),
+    parts = [header("03-deploy-semantic-views", "semantic_views/*.yaml"),
              "-- Each semantic view lives in the schema of its data; SV_GAMING_CROSS_DOMAIN (imports the other three)\n"
-             f"-- lives in GAME_CATALOG. All agents live in {AGENT_SCHEMA}. Grants for the app role: app/sql/01_app_role.sql.\n\n",
-             f"CREATE SCHEMA IF NOT EXISTS {AGENT_SCHEMA};\n\n"]
+             "-- lives in GAME_CATALOG. Grants for the app role: app/sql/01_app_role.sql (step 07).\n\n"]
     svs = semantic_views()
     parts.append("-- Drop importing views before the views they import\n")
     parts += [f"DROP SEMANTIC VIEW IF EXISTS {schema}.{name};\n" for schema, name, _, _ in reversed(svs)]
@@ -207,6 +207,19 @@ def gen_03():
     for schema, name, f, text in svs:
         parts.append(f"-- {f.name} -> {schema}.{name}\n"
                      f"CALL SYSTEM$CREATE_SEMANTIC_VIEW_FROM_YAML('{schema}', {dollar(chr(10) + text + chr(10), f.name)});\n\n")
+    # Re-creating a view drops its grants, so re-apply the app role's (install.sh --only 03 included).
+    parts.append(f"-- Re-apply {APP_ROLE} grants on the views recreated above\n"
+                 f"CREATE ROLE IF NOT EXISTS {APP_ROLE};\n")
+    parts += [f"GRANT SELECT, REFERENCES ON SEMANTIC VIEW {schema}.{name} TO ROLE {APP_ROLE};\n"
+              for schema, name, _, _ in svs]
+    return "".join(parts)
+
+
+def gen_06():
+    parts = [header("06-deploy-agents", "agents/*.yaml and agents/cowork_profiles/*.yaml"),
+             f"-- All agents live in {AGENT_SCHEMA}. Runs after the Cortex Sense context (step 05), which\n"
+             "-- GAMING_BON_AGENT retrieves from. Grants for the app role: app/sql/01_app_role.sql (step 07).\n\n",
+             f"CREATE SCHEMA IF NOT EXISTS {AGENT_SCHEMA};\n\n"]
     found = {f.stem for d in ("agents", "agents/cowork_profiles") for f in (ROOT / d).glob("*.yaml")}
     if found != set(AGENT_META) | set(PROFILE_META):
         raise ValueError(f"agent YAMLs {sorted(found)} do not match AGENT_META + PROFILE_META "
@@ -219,11 +232,9 @@ def gen_03():
                      f"  PROFILE = {sql_str(profile)}\n"
                      f"  FROM SPECIFICATION {dollar(chr(10) + f.read_text() + chr(10), f.name)};\n\n")
     # CREATE OR REPLACE drops grants, so re-apply the app role's grants every time this step runs
-    # (install.sh --only 03 included). Step 05 (app/sql/01_app_role.sql) holds the full set.
-    parts.append(f"-- Re-apply {APP_ROLE} grants on the objects recreated above\n"
+    # (install.sh --only 06 included). Step 07 (app/sql/01_app_role.sql) holds the full set.
+    parts.append(f"-- Re-apply {APP_ROLE} grants on the agents recreated above\n"
                  f"CREATE ROLE IF NOT EXISTS {APP_ROLE};\n")
-    parts += [f"GRANT SELECT, REFERENCES ON SEMANTIC VIEW {schema}.{name} TO ROLE {APP_ROLE};\n"
-              for schema, name, _, _ in svs]
     parts.append(f"GRANT USAGE ON ALL AGENTS IN SCHEMA {AGENT_SCHEMA} TO ROLE {APP_ROLE};\n\n")
     parts.append(gen_profiles())
     return "".join(parts)
@@ -247,6 +258,9 @@ def gen_profiles():
     parts = [f"-- CoWork profile (router demo front door). Runs as ACCOUNTADMIN: needs CREATE AGENT on\n"
              f"-- {PROFILE_SCHEMA} and MODIFY on the CoWork object {COWORK_OBJECT}.\n"
              f"-- Replaces the old router agent {OLD_ROUTER}.\n",
+             f"-- A fresh account may have neither the CoWork database nor the CoWork object yet.\n",
+             f"CREATE DATABASE IF NOT EXISTS SNOWFLAKE_INTELLIGENCE;\n",
+             cowork_call(f"CREATE SNOWFLAKE INTELLIGENCE {COWORK_OBJECT}"),
              cowork_call(f"ALTER SNOWFLAKE INTELLIGENCE {COWORK_OBJECT} DROP AGENT {OLD_ROUTER}"),
              f"DROP AGENT IF EXISTS {OLD_ROUTER};\n",
              f"CREATE SCHEMA IF NOT EXISTS {PROFILE_SCHEMA};\n\n"]
@@ -273,9 +287,9 @@ def gen_profiles():
 
 def gen_04a():
     bon = load_module("build_ontology")
-    return (header("04a-build-ontology", "scripts/build_ontology.py")
+    return (header("04-build-ontology", "scripts/build_ontology.py")
             + "-- First install only: the domain calls fail if the domains already exist.\n"
-              "-- install.sh runs this when the PlayStation Games domain is missing, otherwise 04b.\n"
+              "-- install.sh runs this when the PlayStation Games domain is missing, otherwise 04-refresh-ontology.sql.\n"
               "-- Terms are referenced by FQN (PlayStation Games.<domain>.<term>): bare names collide with\n"
               "-- other domains in the account. Representations point at the semantic views first.\n\n"
             + bon.build_sql())
@@ -283,15 +297,15 @@ def gen_04a():
 
 def gen_04b():
     bon = load_module("build_ontology")
-    return (header("04b-refresh-ontology", "scripts/build_ontology.py")
+    return (header("04-refresh-ontology", "scripts/build_ontology.py")
             + "-- Re-install: an approved edit card per term sets its kind, description and formula. Term IDs,\n"
-              "-- relationships and representations are kept. New terms or edges need 04a on a clean account.\n\n"
+              "-- relationships and representations are kept. New terms or edges need 04-build-ontology.sql on a clean account.\n\n"
             + bon.refresh_sql())
 
 
 def gen_04c():
     bon = load_module("build_ontology")
-    return (header("04c-drop-ontology", "scripts/build_ontology.py")
+    return (header("04-drop-ontology", "scripts/build_ontology.py")
             + "-- Teardown, run only by ./install.sh --rebuild-ontology. Irreversible: deletes the\n"
               "-- representations, relationships and terms of this demo's domains, then the domains\n"
               "-- (children before the PlayStation Games root; also the pre-D19 flat domains). Domains are\n"
@@ -301,10 +315,11 @@ def gen_04c():
 
 GENERATED = {
     "02-load-data.sql": gen_02,
-    "03-deploy-sv-and-agents.sql": gen_03,
-    "04a-build-ontology.sql": gen_04a,
-    "04b-refresh-ontology.sql": gen_04b,
-    "04c-drop-ontology.sql": gen_04c,
+    "03-deploy-semantic-views.sql": gen_03,
+    "04-build-ontology.sql": gen_04a,
+    "04-refresh-ontology.sql": gen_04b,
+    "04-drop-ontology.sql": gen_04c,
+    "06-deploy-agents.sql": gen_06,
 }
 
 

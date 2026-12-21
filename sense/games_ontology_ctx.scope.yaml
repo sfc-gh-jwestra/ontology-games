@@ -1,6 +1,6 @@
-business_domain: GAMES_ONTOLOGY_CTX
-managing_domain_id: "153704399365"
-status: active
+business_domain: games_ontology_ctx
+# Replace with this account's "PlayStation Games" ontology domain id (created in install step 04).
+managing_domain_id: "{{PLAYSTATION_GAMES_DOMAIN_ID}}"
 warehouse: COMPUTE_WH
 
 sources:

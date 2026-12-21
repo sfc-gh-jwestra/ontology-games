@@ -2,7 +2,7 @@
 
 An optional demo of a CoWork profile that routes each question to the domain agent that owns it.
 It is not part of the with/without-ontology comparison, and none of these agents use Business Ontology search.
-Specs: `agents/cowork_profiles/*.yaml`. Deploy with `bash install.sh --only 03` and then `--only 05`.
+Specs: `agents/cowork_profiles/*.yaml`. Deploy with `bash install.sh --only 06` and then `--only 07`.
 
 A CoWork profile is an agent with an `agent_router` tool that's attached to the CoWork object. Users don't pick an agent: the profile picks one for them. The profile lives in `SNOWFLAKE_INTELLIGENCE.PROFILES` next to the account's other profiles. The specialists stay in `ONTOLOGY_DEMO.AGENTS`. 
 
@@ -31,9 +31,9 @@ flowchart TB
 
 The cross-domain specialist is the same `GAMING_BASELINE_AGENT` used in the eval, so a cross-domain question through the profile gets the baseline's strong-key-only answer. Title-to-game matching stays the ontology's job.
 
-## What install step 03 does
+## What install step 06 does
 
-As ACCOUNTADMIN, step 03:
+As ACCOUNTADMIN, step 06:
 
 1. Detaches and drops the old `ONTOLOGY_DEMO.AGENTS.GAMING_ROUTER_AGENT`, which the profile replaces.
 2. Creates `SNOWFLAKE_INTELLIGENCE.PROFILES.GAMING_PROFILE` from `agents/cowork_profiles/GAMING_PROFILE.yaml`. It detaches the profile first, because `CREATE OR REPLACE` replaces the object.
@@ -43,7 +43,7 @@ As ACCOUNTADMIN, step 03:
    - USAGE on the `SNOWFLAKE_INTELLIGENCE` database, the `PROFILES` schema and the profile. All three are required; with only the agent grant, CoWork Admin can't list the profile.
 4. Attaches the profile and the four specialists to `SNOWFLAKE_INTELLIGENCE_OBJECT_DEFAULT`. The specialists are attached so they can also be opened by direct link.
 
-The attach and detach calls tolerate the "already in that state" error, so step 03 can be re-run. Step 05 (`app/sql/01_app_role.sql`) re-applies the role and grants, and grants `GAMING_PROFILE_USER` to the installing user.
+The attach and detach calls tolerate the "already in that state" error, so step 06 can be re-run. Step 07 (`app/sql/01_app_role.sql`) re-applies the role and grants, and grants `GAMING_PROFILE_USER` to the installing user.
 
 The generator fails the build if any subagent entry is missing `name`, `display_name`, `description` or `source`, because one missing field silently drops the whole list. It also fails if the `tool_resources` key doesn't match the router tool's name (`router`).
 
@@ -55,7 +55,7 @@ CoWork uses your **default role**, not your session role.
 - **Single-profile view** (no picker):
 
   ```sql
-  GRANT ROLE GAMING_PROFILE_USER TO USER <your_user>;   -- step 05 already does this for the installer
+  GRANT ROLE GAMING_PROFILE_USER TO USER <your_user>;   -- step 07 already does this for the installer
   ALTER USER <your_user> SET DEFAULT_ROLE = GAMING_PROFILE_USER;
   -- switch back afterwards: ALTER USER <your_user> SET DEFAULT_ROLE = ACCOUNTADMIN;
   ```
@@ -85,7 +85,7 @@ The check runs as `GAMING_PROFILE_USER` with no secondary roles. Step 0 confirms
 
 - **Preview feature.** CoWork profiles and `agent_router` are private preview. `CREATE AGENT` doesn't validate preview tool types, so after any change check the spec with `DESCRIBE AGENT SNOWFLAKE_INTELLIGENCE.PROFILES.GAMING_PROFILE`.
 - **Inaccessible subagents.** The profile sets `orchestration.tool_not_accessible: accept`. A caller whose role can't use a specialist gets warning 399569, and the run continues with the specialists it can use.
-- **CoWork Admin.** CoWork Admin can list profiles created with SQL but can't edit them. Change the YAML and re-run step 03 instead.
+- **CoWork Admin.** CoWork Admin can list profiles created with SQL but can't edit them. Change the YAML and re-run step 06 instead.
 - **Literal requests only.** `DATA_AGENT_RUN` needs a constant request string, so the check file runs one statement per question.
 - **Teardown:**
 

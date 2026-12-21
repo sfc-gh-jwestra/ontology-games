@@ -8,10 +8,8 @@ CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.GAME_CATALOG;
 CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.GAME_SALES;
 CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.AGENTS
   COMMENT = 'Cortex Agents for the ontology demo (semantic views live with their data)';
-
--- Data comes from data/*.parquet; nothing is generated.
--- The old synthetic-sales generator workspace is retired.
-DROP SCHEMA IF EXISTS ONTOLOGY_DEMO.GAME_SALES_GEN;
+CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.CONTEXTS
+  COMMENT = 'Cortex Sense context games_ontology_ctx (built with CoCo after install step 04)';
 
 CREATE STAGE IF NOT EXISTS ONTOLOGY_DEMO.PUBLIC.DATA_STAGE;
 CREATE FILE FORMAT IF NOT EXISTS ONTOLOGY_DEMO.PUBLIC.PARQUET_FF
