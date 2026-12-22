@@ -4,20 +4,8 @@
 
 This is a Snowflake Business Ontology demo on two deliberately complex game-business systems, a game catalog and a sales system. It compares two Cortex Agents on the same 13 eval questions (11 that show the ontology's uplift, plus 2 controls): a baseline agent that only has a semantic view, and an agent that retrieves from a Cortex Sense context built over the semantic views and bound to the Business Ontology. The ontology resolves the complexity: different names for the same thing, imperfect keys, a code crosswalk, divergent codes, overloaded columns and genre roll-ups.
 
-> **Plan for build time: Cortex Sense and Business Ontology.** After the ontology is built (step 04), two background jobs each take **a few hours**: the Cortex Sense context build (step 05, started with CoCo) and Business Ontology search indexing. Until both finish, the ontology agent can't find its definitions, so it answers like the baseline, and evals and Live comparisons understate the uplift. Recorded mode works right away. If you install with CoCo, you can stop and later say "resume the ontology-games install" to pick up where it left off and re-check both. See [Install, step by step](#install-step-by-step).
+> **NOTE: Plan for build time: Cortex Sense and Business Ontology.** After the ontology is built (step 04), two background jobs each take **a few hours**: the Cortex Sense context build (step 05, started with CoCo) and Business Ontology search indexing.
 
-- **Data:** 47 tables. 43 load from the Parquet files in `data/`. 4 small code lookup tables are created and populated by `INSERT ... VALUES` in their DDL (`sql/<SCHEMA>/tables/`): `GAME_CATALOG.POINT_OF_VIEW`, `GAME_SALES.ACCOUNT_STATUS`, `GAME_SALES.SALES_REGION` and `GAME_SALES.SIE_REGION`. Views and dynamic tables derive from those tables.
-- **Cortex Sense context:** `ONTOLOGY_DEMO.CONTEXTS.games_ontology_ctx` (scope in `sense/games_ontology_ctx.scope.yaml`): the four semantic views, bound to the `PlayStation Games` ontology domain. `GAMING_BON_AGENT` retrieves from it.
-- **Database:** `ONTOLOGY_DEMO`. Data and semantic views live in `GAME_CATALOG` and `GAME_SALES`; the agents live in `AGENTS`; the Cortex Sense context lives in `CONTEXTS`.
-- **Semantic views:** one per system, split by ontology domain, plus one composed view that both demo agents use:
-
-  | Semantic view | Covers |
-  |---|---|
-  | `GAME_CATALOG.SV_GAME_CATALOG` | Game Catalog domain: 20 catalog tables and views |
-  | `GAME_CATALOG.SV_GENRE_TAXONOMY` | Genre Taxonomy domain: 18 tables and views (imports `SV_GAME_CATALOG` for games) |
-  | `GAME_SALES.SV_GAME_COMMERCE` | Game Commerce domain: 18 sales tables and views |
-  | `GAME_CATALOG.SV_GAMING_CROSS_DOMAIN` | Imports the three above (all 56 tables and views) and adds the one strong-key join, `TITLES.CATALOG_GAME_ID` to `GAMES` |
-- **Questions and expected answers:** [documentation/ontology/ontology_eval_set.md](documentation/ontology/ontology_eval_set.md).
 
 ## Prerequisites
 
@@ -64,7 +52,7 @@ Edit the sources (`sql/`, `semantic_views/`, `agents/`, `scripts/build_ontology.
 
 ## Install, Easy button with CoCo
 
-Open this folder in [Cortex Code](https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code) and paste:
+Open a terminal in the project folder location. Then, copy-and-paste the prompt below & run it in CoCo:
 
 ```
 Install the ontology-games demo in this repo into my Snowflake account, using the
@@ -121,7 +109,8 @@ On a fresh account, `bash install.sh` stops at step 05: it writes your `PlayStat
 **Notes**
 - Progress is saved in `.install_state`; delete it to start over.
 - Step 02 replaces every table with `CREATE OR REPLACE`, so re-running it resets the data to the Parquet snapshot and the lookup values in the DDL.
-- **Plan for a few hours after step 05.** The Cortex Sense build and Business Ontology search indexing both run in the background. Steps 06-08 don't wait for them, so the install can finish, and Recorded mode works right away. Before running the batch eval or comparing agents Live, wait until the Sense build shows complete (`/sense`, Overview) and `cortex search object "Game Revenue" --types=business-ontology` returns results. If you're installing with CoCo, you can stop here and later ask it to "resume the ontology-games install" to re-check both.
+
+
 - To re-run the graded eval, see [Re-run the batch eval](#re-run-the-batch-eval) below.
 
 ## Re-run the batch eval
@@ -167,7 +156,7 @@ python3 scripts/batch_eval.py --rejudge evaluations/results/latest.json     # gr
 
 `--only` runs also overwrite `latest.json`, so the app then shows only that subset.
 
-**How it changes the UI:** the app backend reads `latest.json` on every request, so the new run appears when you reload the page. You don't need to restart the app.
+**How the agent eval runs change the UI:** the app backend reads `latest.json` on every request, so the new run appears when you reload the page. You don't need to restart the app.
 - **Compare tab, Recorded mode:** each question shows the new answers, scores, judge reasons, tool calls and SQL. The scorecard by challenge and the batch run id under the picker both update.
 - **Analysis tab:** the stat cards (including expected ontology nodes applied) and every question card (behaviour table with the ontology nodes applied, answers, reasons, and the "How the Business Ontology helped" box) show the new run.
 - **Live mode** doesn't use `latest.json`. It runs the agents again and grades them with the same judge. You need to be authenticated to Snowflake to run in Live mode.
